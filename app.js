@@ -83,6 +83,7 @@ const els = {
   fTitulo: document.getElementById("f-titulo"),
   fTipo: document.getElementById("f-tipo"),
   fEstado: document.getElementById("f-estado"),
+  fPortadaFile: document.getElementById("f-portada-file"),
   fPortada: document.getElementById("f-portada"),
   fSinopsis: document.getElementById("f-sinopsis"),
   bloqueEpisodico: document.getElementById("bloque-episodico"),
@@ -96,6 +97,7 @@ const els = {
   btnEliminarFr: document.getElementById("btn-eliminar-franquicia"),
   frId: document.getElementById("fr-id"),
   frNombre: document.getElementById("fr-nombre"),
+  frPortadaFile: document.getElementById("fr-portada-file"),
   frPortada: document.getElementById("fr-portada"),
   frDesc: document.getElementById("fr-descripcion"),
   modalCap: document.getElementById("modal-capitulo"),
@@ -134,13 +136,20 @@ function cargarConfiguracion() {
 
 function aplicarConfiguracion() {
   const { tituloApp, tema, acento, mostrarTipo, mostrarEstado } = estadoApp.cfg;
+  const tituloLimpio = (tituloApp || "Mi Catálogo").trim() || "Mi Catálogo";
   document.body.dataset.tema = tema;
   document.body.dataset.acento = acento;
-  document.title = tituloApp || "Mi Catálogo";
-  const partes = (tituloApp || "Mi Catálogo").trim().split(" ");
-  const primera = partes.shift() || "MI";
-  els.appLogo.innerHTML = `${esc(primera)}<span>${esc(partes.join(" ") || "CATÁLOGO")}</span>`;
-  els.cfgTituloApp.value = tituloApp;
+  document.title = tituloLimpio;
+
+  const partes = tituloLimpio.split(/\s+/);
+  if (partes.length === 1) {
+    els.appLogo.innerHTML = `<span>${esc(partes[0])}</span>`;
+  } else {
+    const primera = partes.shift();
+    els.appLogo.innerHTML = `${esc(primera)} <span>${esc(partes.join(" "))}</span>`;
+  }
+
+  els.cfgTituloApp.value = tituloLimpio;
   els.cfgTema.value = tema;
   els.cfgAcento.value = acento;
   els.cfgMostrarTipo.checked = mostrarTipo;
@@ -595,6 +604,51 @@ els.form?.addEventListener("submit", async (e) => {
 
   els.modal.hidden = true;
   await cargarDatos();
+});
+
+function comprimirImagen(file, maxAncho = 500, calidad = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("El archivo no es una imagen válida."));
+      img.onload = () => {
+        const escala = Math.min(1, maxAncho / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * escala);
+        canvas.height = Math.round(img.height * escala);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", calidad));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+els.fPortadaFile?.addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    els.fPortada.value = await comprimirImagen(file);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    e.target.value = "";
+  }
+});
+
+els.frPortadaFile?.addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    els.frPortada.value = await comprimirImagen(file);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    e.target.value = "";
+  }
 });
 
 /* Ruleta visual en canvas */
