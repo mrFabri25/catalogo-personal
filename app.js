@@ -368,7 +368,7 @@ async function avanzar(id) {
 }
 
 function pintarChips() {
-  ['filtro-tipo', 'filtro-estado', 'ficha-estado-select', 'f-tipo', 'ruleta-estado'].forEach(id => {
+  ['filtro-tipo', 'filtro-estado', 'ficha-estado-select', 'f-tipo', 'f-estado', 'ruleta-estado'].forEach(id => {
     const sel = document.getElementById(id);
     let caja = document.getElementById('chips-' + id);
     if (!caja) {
