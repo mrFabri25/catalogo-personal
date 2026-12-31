@@ -1,11 +1,11 @@
 {
-  "name": "Mi Catálogo Audiovisual",
-  "short_name": "Catálogo",
+  "name": "Netbrix",
+  "short_name": "Netbrix",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b0d1a",
-  "theme_color": "#ff3366",
+  "theme_color": "#090616",
   "icons": [
     {
       "src": "./icon-512.jpeg",
