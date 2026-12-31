@@ -1,8 +1,10 @@
 const CFG_KEY = 'catalogo_cfg_v1';
 const defaultCfg = {
-  tituloApp: 'MI CATÁLOGO',
-  tema: 'aurora',
-  acento: 'coral',
+  tituloApp: 'Netbrix',
+  nombre: '',
+  tema: 'cine',
+  acento: 'estilo',
+  version: 2,
   mostrarTipo: true,
   mostrarEstado: true
 };
@@ -41,9 +43,26 @@ function uid() {
   return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2);
 }
 
+function migrarCfg(g) {
+  const c = { ...defaultCfg, ...g };
+  if (!g.version) {
+    if (/^mi cat[aá]logo( audiovisual)?$/i.test(c.tituloApp)) c.tituloApp = 'Netbrix';
+    if (c.tema === 'aurora') c.tema = 'cine';
+    if (c.acento === 'coral') c.acento = 'estilo';
+    c.version = 2;
+  }
+  return c;
+}
+
+function saludar() {
+  const h = new Date().getHours();
+  const hora = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  document.getElementById('saludo').textContent = `${hora}${cfg.nombre ? ', ' + cfg.nombre : ''}. ¿Qué vemos hoy?`;
+}
+
 function cargarCfg() {
   try {
-    cfg = { ...defaultCfg, ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}') };
+    cfg = migrarCfg(JSON.parse(localStorage.getItem(CFG_KEY) || '{}'));
   } catch {
     cfg = { ...defaultCfg };
   }
@@ -53,19 +72,14 @@ function cargarCfg() {
 function aplicarCfgUI() {
   document.body.dataset.tema = cfg.tema;
   document.body.dataset.acento = cfg.acento;
-  document.title = cfg.tituloApp || 'Mi Catálogo Audiovisual';
-
-  const logo = document.getElementById('app-logo');
-  if (logo) {
-    const partes = (cfg.tituloApp || 'MI CATÁLOGO').trim().split(/\s+/);
-    const primera = partes.shift() || 'MI';
-    const resto = partes.join(' ') || 'CATÁLOGO';
-    logo.innerHTML = `${escapeHtml(primera)}<span>${escapeHtml(resto)}</span>`;
-  }
+  document.title = cfg.tituloApp || 'Netbrix';
+  document.getElementById('app-logo').textContent = cfg.tituloApp || 'Netbrix';
+  saludar();
 
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
   setVal('cfg-titulo-app', cfg.tituloApp);
+  setVal('cfg-nombre', cfg.nombre);
   setVal('cfg-tema', cfg.tema);
   setVal('cfg-acento', cfg.acento);
   setChk('cfg-mostrar-tipo', cfg.mostrarTipo);
@@ -840,11 +854,13 @@ function wireEventos() {
 
   // Ajustes
   document.getElementById('btn-guardar-ajustes').addEventListener('click', () => {
-    cfg.tituloApp = document.getElementById('cfg-titulo-app').value.trim() || 'MI CATÁLOGO';
+    cfg.tituloApp = document.getElementById('cfg-titulo-app').value.trim() || 'Netbrix';
+    cfg.nombre = document.getElementById('cfg-nombre').value.trim();
     cfg.tema = document.getElementById('cfg-tema').value;
     cfg.acento = document.getElementById('cfg-acento').value;
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
     aplicarCfgUI();
+    aviso('Ajustes guardados');
   });
   ['cfg-mostrar-tipo', 'cfg-mostrar-estado'].forEach(id => {
     document.getElementById(id).addEventListener('change', () => {
@@ -884,7 +900,7 @@ function wireEventos() {
     for (const c of data.capitulos_detalle || []) await dbPut('capitulos_detalle', c);
     for (const h of data.historial_progreso || []) await dbPut('historial_progreso', h);
     if (data.cfg) {
-      cfg = { ...defaultCfg, ...data.cfg };
+      cfg = migrarCfg(data.cfg);
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       aplicarCfgUI();
     }
