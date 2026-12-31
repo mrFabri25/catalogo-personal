@@ -81,6 +81,25 @@ function parsearDesgloseTemporadas(texto = '') {
   return mapa;
 }
 
+function parsearSinopsisTemporadas(texto = '') {
+  const mapa = {};
+  const limpio = String(texto).trim();
+  if (!limpio) return mapa;
+  limpio.split(/\s*\|\s*|\n+/).forEach((bloque) => {
+    const item = bloque.trim();
+    if (!item) return;
+    const match = item.match(/^(?:[tsTS]\s*)?(\d+)\s*[:=-]\s*(.+)$/);
+    if (match) {
+      const temp = Number(match[1]);
+      const desc = match[2].trim();
+      if (Number.isFinite(temp) && temp >= 0 && desc) {
+        mapa[temp] = desc;
+      }
+    }
+  });
+  return mapa;
+}
+
 function cargarCfg() {
   try {
     const raw = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
@@ -349,6 +368,7 @@ function renderLista() {
     const matchQ = !q ||
       m.titulo.toLowerCase().includes(q) ||
       (m.sinopsis || '').toLowerCase().includes(q) ||
+      (m.sinopsis_temporadas || '').toLowerCase().includes(q) ||
       (fr?.nombre || '').toLowerCase().includes(q);
     return matchQ && (!tipo || m.tipo === tipo) && (!estado || m.estado === estado);
   });
@@ -422,6 +442,33 @@ async function sincronizarProgresoDesdeCapitulos(medioId, temporadaPreferida = n
   await refrescarCaches();
 }
 
+function renderizarSinopsisTemporadaActiva(medio) {
+  const box = document.getElementById('ficha-sinopsis-temp');
+  if (!box) return;
+
+  const mapa = parsearSinopsisTemporadas(medio?.sinopsis_temporadas || '');
+  const temps = Object.keys(mapa).map(Number).sort((a, b) => a - b);
+
+  if (!temps.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+
+  box.hidden = false;
+  if (temporadaFiltroFicha !== null) {
+    const desc = mapa[temporadaFiltroFicha];
+    box.innerHTML = desc
+      ? `<strong>Sinopsis T${temporadaFiltroFicha}:</strong> ${escapeHtml(desc)}`
+      : `<strong>Sinopsis T${temporadaFiltroFicha}:</strong> Sin sinopsis registrada para esta temporada.`;
+    return;
+  }
+
+  box.innerHTML = temps
+    .map((t) => `<p><strong>T${t}:</strong> ${escapeHtml(mapa[t])}</p>`)
+    .join('');
+}
+
 async function abrirFicha(id, pushHash = true) {
   const m = await dbGet('medios', id);
   if (!m) return;
@@ -459,15 +506,17 @@ async function abrirFicha(id, pushHash = true) {
   }
   metricas.innerHTML = chips.map((c) => `<span class="chip">${escapeHtml(c)}</span>`).join('');
 
+  renderizarSinopsisTemporadaActiva(m);
+
   const esEpisodico = ['serie', 'anime', 'documental', 'otro'].includes(m.tipo);
   document.getElementById('seccion-capitulos').hidden = !esEpisodico;
 
-  await renderizarCapitulos(m.id);
+  await renderizarCapitulos(m.id, m);
   await renderizarHistorial(m.id);
   cambiarVista('ficha', pushHash, true);
 }
 
-function renderizarDesgloseTemporadas(todos, medioId) {
+function renderizarDesgloseTemporadas(todos, medioId, medioObj = null) {
   const cont = document.getElementById('ficha-desglose-temps');
   if (!cont) return;
 
@@ -496,7 +545,8 @@ function renderizarDesgloseTemporadas(todos, medioId) {
   btnTodas.textContent = `Todas (${todos.filter((c) => c.visto).length}/${todos.length})`;
   btnTodas.addEventListener('click', () => {
     temporadaFiltroFicha = null;
-    renderizarCapitulos(medioId);
+    if (medioObj) renderizarSinopsisTemporadaActiva(medioObj);
+    renderizarCapitulos(medioId, medioObj);
   });
   cont.appendChild(btnTodas);
 
@@ -508,13 +558,15 @@ function renderizarDesgloseTemporadas(todos, medioId) {
     btn.textContent = `T${t}: ${data.vistos}/${data.total}`;
     btn.addEventListener('click', () => {
       temporadaFiltroFicha = temporadaFiltroFicha === t ? null : t;
-      renderizarCapitulos(medioId);
+      if (medioObj) renderizarSinopsisTemporadaActiva(medioObj);
+      renderizarCapitulos(medioId, medioObj);
     });
     cont.appendChild(btn);
   });
 }
 
-async function renderizarCapitulos(medioId) {
+async function renderizarCapitulos(medioId, medioObj = null) {
+  const medio = medioObj || await dbGet('medios', medioId);
   const todos = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioId);
   todos.sort((a, b) => (Number(a.temporada) - Number(b.temporada)) || (Number(a.numero) - Number(b.numero)));
 
@@ -531,7 +583,8 @@ async function renderizarCapitulos(medioId) {
     wrap.hidden = true;
   }
 
-  renderizarDesgloseTemporadas(todos, medioId);
+  renderizarDesgloseTemporadas(todos, medioId, medio);
+  if (medio) renderizarSinopsisTemporadaActiva(medio);
 
   const filtro = document.getElementById('filtro-caps-visto')?.value || 'todos';
   const filtrados = todos.filter((c) => {
@@ -551,11 +604,13 @@ async function renderizarCapitulos(medioId) {
 
   filtrados.forEach((cap) => {
     const temp = Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
+    const imgSafe = sanitizeUrl(cap.imagen || '');
     const item = document.createElement('div');
     item.className = `cap-card ${cap.visto ? 'visto' : ''}`;
     item.innerHTML = `
       <div class="cap-main">
         <input type="checkbox" ${cap.visto ? 'checked' : ''} aria-label="Marcar capítulo">
+        ${imgSafe ? `<img class="cap-thumb" src="${escapeHtml(imgSafe)}" alt="${escapeHtml(cap.nombre)}" loading="lazy">` : ''}
         <div>
           <strong>S${escapeHtml(temp)} · #${escapeHtml(cap.numero)} — ${escapeHtml(cap.nombre)}</strong>
           ${cap.notas ? `<p>${escapeHtml(cap.notas)}</p>` : ''}
@@ -624,6 +679,8 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('f-ep-tot').value = medio?.episodios_totales || '';
   const inputDesglose = document.getElementById('f-desglose-temps');
   if (inputDesglose) inputDesglose.value = medio?.desglose_temporadas || '';
+  const inputSinopsisTemps = document.getElementById('f-sinopsis-temps');
+  if (inputSinopsisTemps) inputSinopsisTemps.value = medio?.sinopsis_temporadas || '';
   document.getElementById('f-tomo-act').value = medio?.tomo_actual || 0;
   document.getElementById('f-cap-act').value = medio?.capitulo_actual || 0;
   document.getElementById('f-cap-tot').value = medio?.capitulos_totales || '';
@@ -672,6 +729,7 @@ async function generarCapitulosParaTemporada(medio, temp, totalEpisodios) {
         nombre: `Episodio ${n}`,
         fecha: '',
         visto: false,
+        imagen: '',
         notas: ''
       });
       creados++;
@@ -737,6 +795,8 @@ function abrirModalCapitulo(cap = null) {
   document.getElementById('cap-nombre').value = cap?.nombre || '';
   document.getElementById('cap-fecha').value = cap?.fecha || '';
   document.getElementById('cap-visto').checked = !!cap?.visto;
+  document.getElementById('cap-imagen').value = cap?.imagen || '';
+  document.getElementById('cap-imagen-file').value = '';
   document.getElementById('cap-notas').value = cap?.notas || '';
   document.getElementById('btn-eliminar-cap').hidden = !cap;
   abrirModal('modal-capitulo');
@@ -837,6 +897,7 @@ function wireEventos() {
     const epTot = Number(document.getElementById('f-ep-tot').value) || 0;
     const desgloseTxt = (document.getElementById('f-desglose-temps')?.value || '').trim();
     const desgloseMapa = parsearDesgloseTemporadas(desgloseTxt);
+    const sinopsisTempsTxt = (document.getElementById('f-sinopsis-temps')?.value || '').trim();
 
     const medio = {
       id: idExistente || uid(),
@@ -850,6 +911,7 @@ function wireEventos() {
       episodio_actual: Number(document.getElementById('f-ep-act').value) || 0,
       episodios_totales: epTot,
       desglose_temporadas: desgloseTxt,
+      sinopsis_temporadas: sinopsisTempsTxt,
       autogenerado_hasta: anterior?.autogenerado_hasta || {},
       eliminados_caps: anterior?.eliminados_caps || {},
       tomo_actual: Number(document.getElementById('f-tomo-act').value) || 0,
@@ -954,6 +1016,10 @@ function wireEventos() {
   });
   document.getElementById('btn-nuevo-capitulo').addEventListener('click', () => abrirModalCapitulo());
   document.getElementById('btn-cerrar-cap').addEventListener('click', () => cerrarModalUI());
+  document.getElementById('cap-imagen-file').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) document.getElementById('cap-imagen').value = await comprimirImagen(file, 480, 0.72);
+  });
 
   document.getElementById('form-capitulo').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -968,6 +1034,7 @@ function wireEventos() {
       nombre: document.getElementById('cap-nombre').value.trim(),
       fecha: document.getElementById('cap-fecha').value,
       visto: document.getElementById('cap-visto').checked,
+      imagen: sanitizeUrl(document.getElementById('cap-imagen').value),
       notas: document.getElementById('cap-notas').value.trim()
     };
     await dbPut('capitulos_detalle', cap);
@@ -1078,7 +1145,7 @@ function wireEventos() {
         if (m?.id) await dbPut('medios', { ...m, portada: sanitizeUrl(m.portada) });
       }
       for (const c of data.capitulos_detalle || []) {
-        if (c?.id) await dbPut('capitulos_detalle', c);
+        if (c?.id) await dbPut('capitulos_detalle', { ...c, imagen: sanitizeUrl(c.imagen || '') });
       }
       for (const h of data.historial_progreso || []) {
         if (h?.id) await dbPut('historial_progreso', h);
