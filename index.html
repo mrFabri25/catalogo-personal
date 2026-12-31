@@ -4,17 +4,16 @@
   <link rel="icon" type="image/jpeg" href="./icon-512.jpeg">
   <link rel="manifest" href="./manifest.json">
   <meta charset="UTF-8">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Netbrix</title>
-  <link rel="stylesheet" href="estilos.css?v=7">
+  <title>Mi Catálogo Audiovisual</title>
+  <link rel="stylesheet" href="estilos.css?v=3">
 </head>
 <body data-tema="aurora" data-acento="coral">
   <div class="bg-orb orb-1" aria-hidden="true"></div>
   <div class="bg-orb orb-2" aria-hidden="true"></div>
 
   <header class="topbar">
-    <div class="logo" id="app-logo">Netbrix</div>
+    <div class="logo" id="app-logo">MI<span>CATÁLOGO</span></div>
 
     <nav class="desktop-nav" aria-label="Secciones principales">
       <button data-vista="inicio" class="activo">Inicio</button>
@@ -34,7 +33,6 @@
     <section id="vista-inicio" class="vista">
       <section id="hero" class="hero hero-centrado">
         <div class="hero-content">
-          <p id="saludo" class="saludo"></p>
           <span class="hero-badge" id="hero-tipo">Qué ver hoy</span>
           <h1 id="hero-titulo">Tu catálogo empieza aquí</h1>
           <p id="hero-sinopsis">Agrega tu primera serie, película, anime, manga o videojuego con "+ Nuevo".</p>
@@ -145,7 +143,6 @@
               <strong id="ficha-capitulos-resumen">0 / 0 vistos</strong>
             </div>
 
-            <button id="btn-siguiente" class="btn-pri" type="button" hidden>Marcar siguiente</button>
             <button id="ficha-extra-btn" class="btn-sec" type="button" hidden>Siguiente bloque</button>
           </div>
 
@@ -189,29 +186,20 @@
         <div class="panel-ajuste">
           <h3>Apariencia</h3>
           <label>Título de la app
-            <input type="text" id="cfg-titulo-app" placeholder="Netbrix">
-          </label>
-          <label>Tu nombre
-            <input type="text" id="cfg-nombre" maxlength="30" placeholder="¿Cómo te llamas?">
+            <input type="text" id="cfg-titulo-app" placeholder="Mi Catálogo">
           </label>
           <label>Tema
             <select id="cfg-tema">
-              <option value="cine">Cine</option>
-              <option value="biblioteca">Biblioteca (claro)</option>
-              <option value="arcade">Arcade</option>
-              <option value="atardecer">Atardecer</option>
-              <option value="oceano">Océano</option>
-              <option value="aurora">Aurora</option>
+              <option value="aurora">Aurora (vibrante)</option>
               <option value="oscuro">Oscuro</option>
               <option value="claro">Claro</option>
               <option value="medianoche">Medianoche</option>
-              <option value="neon">Neón</option>
+              <option value="neon">Neón (cyber)</option>
               <option value="pastel">Pastel suave</option>
             </select>
           </label>
           <label>Color de acento
             <select id="cfg-acento">
-              <option value="estilo">Según el estilo</option>
               <option value="coral">Coral / Magenta</option>
               <option value="rojo">Rojo</option>
               <option value="azul">Azul</option>
@@ -408,7 +396,7 @@
     <button data-vista="ajustes">Ajustes</button>
   </nav>
 
-  <script src="db.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="db.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
