@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Catálogo Audiovisual</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body data-tema="aurora" data-acento="coral">
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="logo" id="app-logo">MI<span>CATÁLOGO</span></div>
+
+    <nav class="desktop-nav" aria-label="Secciones principales">
+      <button data-vista="inicio" class="activo">Inicio</button>
+      <button data-vista="lista">Mi lista</button>
+      <button data-vista="franquicias">Franquicias</button>
+      <button data-vista="ajustes">Ajustes</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button id="btn-ruleta" class="btn-sec" title="Elegir al azar">Ruleta</button>
+      <button id="btn-nuevo" class="btn-pri">+ Nuevo</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- INICIO CENTRADO -->
+    <section id="vista-inicio" class="vista">
+      <section id="hero" class="hero hero-centrado">
+        <div class="hero-content">
+          <span class="hero-badge" id="hero-tipo">Qué ver hoy</span>
+          <h1 id="hero-titulo">Tu catálogo empieza aquí</h1>
+          <p id="hero-sinopsis">Agrega tu primera serie, película, anime, manga o videojuego con "+ Nuevo".</p>
+          <div class="hero-btns" id="hero-btns" hidden>
+            <button id="btn-hero-ver" class="btn-pri">Abrir ficha</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="carrusel-seccion">
+        <h2>Continuar viendo / jugando</h2>
+        <div class="carrusel" id="carrusel-en-curso"></div>
+      </section>
+
+      <section class="carrusel-seccion">
+        <h2>Para hoy / Pendientes</h2>
+        <div class="carrusel" id="carrusel-pendientes"></div>
+      </section>
+
+      <section class="carrusel-seccion">
+        <h2>Franquicias destacadas</h2>
+        <div class="carrusel" id="carrusel-franquicias-home"></div>
+      </section>
+    </section>
+
+    <!-- MI LISTA -->
+    <section id="vista-lista" class="vista" hidden>
+      <div class="vista-header">
+        <h2>Mi lista</h2>
+        <div class="vista-controles">
+          <button id="btn-modo-vista" class="btn-sec">Vista: Pósters</button>
+          <select id="orden-lista">
+            <option value="reciente">Orden: Último avance</option>
+            <option value="titulo">Orden: A - Z</option>
+            <option value="estado">Orden: Estado</option>
+          </select>
+        </div>
+      </div>
+
+      <section class="filtros-bar" id="filtros-bar">
+        <input type="search" id="buscador" placeholder="Buscar título o sinopsis...">
+        <select id="filtro-tipo">
+          <option value="">Todos los medios</option>
+          <option value="serie">Series</option>
+          <option value="pelicula">Películas</option>
+          <option value="anime">Animes</option>
+          <option value="manga">Mangas</option>
+          <option value="videojuego">Videojuegos</option>
+          <option value="documental">Documentales</option>
+          <option value="otro">Otros</option>
+        </select>
+        <select id="filtro-estado">
+          <option value="">Todos los estados</option>
+          <option value="en_curso">En curso</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="pausado">Pausado</option>
+          <option value="completado">Completado</option>
+          <option value="abandonado">Abandonado</option>
+          <option value="re_consumo">Re-consumo</option>
+        </select>
+      </section>
+
+      <div id="contenedor-lista" class="grid-resultados"></div>
+    </section>
+
+    <!-- FRANQUICIAS -->
+    <section id="vista-franquicias" class="vista" hidden>
+      <div class="vista-header">
+        <h2>Franquicias y sagas</h2>
+        <button id="btn-nueva-franquicia" class="btn-pri">+ Nueva franquicia</button>
+      </div>
+      <div id="lista-franquicias" class="grid-resultados grid-franquicias"></div>
+    </section>
+
+    <!-- FICHA DEDICADA -->
+    <section id="vista-ficha" class="vista" hidden>
+      <div class="ficha-topbar">
+        <button id="btn-volver-ficha" class="btn-sec">← Volver</button>
+        <div class="ficha-acciones-top">
+          <button id="btn-ficha-editar" class="btn-sec">Editar detalles</button>
+          <button id="btn-ficha-eliminar" class="btn-peligro">Eliminar</button>
+        </div>
+      </div>
+
+      <div class="ficha-hero">
+        <div class="ficha-poster" id="ficha-poster"></div>
+        <div class="ficha-info">
+          <span class="hero-badge" id="ficha-tipo">medio</span>
+          <h1 id="ficha-titulo">Título</h1>
+          <p id="ficha-sinopsis" class="ficha-sinopsis"></p>
+
+          <div class="ficha-estado-box">
+            <label class="estado-rapido-wrap">
+              Estado
+              <select id="ficha-estado-select">
+                <option value="pendiente">Pendiente</option>
+                <option value="en_curso">En curso</option>
+                <option value="pausado">Pausado</option>
+                <option value="completado">Completado</option>
+                <option value="abandonado">Abandonado</option>
+                <option value="re_consumo">Re-consumo</option>
+              </select>
+            </label>
+
+            <div class="ficha-progreso-chip">
+              <span id="ficha-progreso-texto">Progreso</span>
+              <strong id="ficha-capitulos-resumen">0 / 0 vistos</strong>
+            </div>
+
+            <button id="ficha-extra-btn" class="btn-sec" type="button" hidden>Siguiente bloque</button>
+          </div>
+
+          <div class="barra-progreso-wrap" hidden id="barra-progreso-wrap">
+            <div class="barra-progreso-fill" id="barra-progreso-fill"></div>
+          </div>
+
+          <div id="ficha-metricas" class="ficha-metricas"></div>
+        </div>
+      </div>
+
+      <section class="ficha-seccion" id="seccion-capitulos">
+        <div class="seccion-flex">
+          <h3>Capítulos / Episodios</h3>
+          <div class="fila-btns">
+            <select id="filtro-caps-visto">
+              <option value="todos">Todos</option>
+              <option value="vistos">Solo vistos</option>
+              <option value="pendientes">Solo no vistos</option>
+            </select>
+            <button id="btn-nuevo-capitulo" class="btn-pri" type="button">+ Agregar capítulo</button>
+          </div>
+        </div>
+        <div id="lista-capitulos" class="capitulos-grid"></div>
+      </section>
+
+      <section class="ficha-seccion">
+        <h3>Historial reciente</h3>
+        <ul id="ficha-historial" class="historial-lista"></ul>
+      </section>
+    </section>
+
+    <!-- AJUSTES -->
+    <section id="vista-ajustes" class="vista" hidden>
+      <div class="vista-header">
+        <h2>Ajustes y personalización</h2>
+      </div>
+      <div class="ajustes-grid">
+        <div class="panel-ajuste">
+          <h3>Apariencia</h3>
+          <label>Título de la app
+            <input type="text" id="cfg-titulo-app" placeholder="Mi Catálogo">
+          </label>
+          <label>Tema
+            <select id="cfg-tema">
+              <option value="aurora">Aurora (vibrante)</option>
+              <option value="oscuro">Oscuro</option>
+              <option value="claro">Claro</option>
+              <option value="medianoche">Medianoche</option>
+              <option value="neon">Neón (cyber)</option>
+              <option value="pastel">Pastel suave</option>
+            </select>
+          </label>
+          <label>Color de acento
+            <select id="cfg-acento">
+              <option value="coral">Coral / Magenta</option>
+              <option value="rojo">Rojo</option>
+              <option value="azul">Azul</option>
+              <option value="esmeralda">Esmeralda</option>
+              <option value="ambar">Ámbar</option>
+              <option value="violeta">Violeta eléctrico</option>
+              <option value="ciber">Cian / Eléctrico</option>
+              <option value="menta">Menta / Lima</option>
+            </select>
+          </label>
+          <button id="btn-guardar-ajustes" class="btn-pri">Guardar apariencia</button>
+        </div>
+
+        <div class="panel-ajuste">
+          <h3>Filtros visibles en "Mi lista"</h3>
+          <label class="check-fila"><input type="checkbox" id="cfg-mostrar-tipo" checked> Mostrar filtro por tipo</label>
+          <label class="check-fila"><input type="checkbox" id="cfg-mostrar-estado" checked> Mostrar filtro por estado</label>
+        </div>
+
+        <div class="panel-ajuste">
+          <h3>Respaldos entre PC y celular (.json)</h3>
+          <div class="fila-btns">
+            <button id="btn-exportar" class="btn-sec">Exportar .json</button>
+            <label for="input-importar" class="btn-sec">Importar .json</label>
+            <input type="file" id="input-importar" accept=".json" hidden>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Medio -->
+  <div id="modal-form" class="modal-backdrop" hidden>
+    <div class="modal-caja">
+      <div class="modal-header">
+        <h3 id="modal-titulo">Nuevo registro</h3>
+        <button id="btn-cerrar-modal" class="btn-icon">✕</button>
+      </div>
+      <form id="form-medio" class="form-grid">
+        <input type="hidden" id="medio-id">
+        <label>Título * <input type="text" id="f-titulo" required></label>
+        <label>Tipo de medio *
+          <select id="f-tipo" required>
+            <option value="serie">Serie</option>
+            <option value="pelicula">Película</option>
+            <option value="anime">Anime</option>
+            <option value="manga">Manga</option>
+            <option value="videojuego">Videojuego</option>
+            <option value="documental">Documental</option>
+            <option value="otro">Otro</option>
+          </select>
+        </label>
+        <label>Estado *
+          <select id="f-estado" required>
+            <option value="pendiente">Pendiente</option>
+            <option value="en_curso">En curso</option>
+            <option value="pausado">Pausado</option>
+            <option value="abandonado">Abandonado</option>
+            <option value="completado">Completado</option>
+            <option value="re_consumo">Re-consumo</option>
+          </select>
+        </label>
+        <label>URL de portada <input type="url" id="f-portada" placeholder="https://..."></label>
+        <label class="col-2">Sinopsis <textarea id="f-sinopsis" rows="2"></textarea></label>
+
+        <div id="bloque-episodico" class="col-2 sub-grid">
+          <label>Temporada actual <input type="number" id="f-temp-act" min="1" value="1"></label>
+          <label>Episodio actual <input type="number" id="f-ep-act" min="0" value="0"></label>
+          <label>Total episodios <input type="number" id="f-ep-tot" min="0"></label>
+        </div>
+        <div id="bloque-manga" class="col-2 sub-grid" hidden>
+          <label>Tomo actual <input type="number" id="f-tomo-act" min="0" value="0"></label>
+          <label>Capítulo actual <input type="number" id="f-cap-act" min="0" value="0"></label>
+          <label>Total capítulos <input type="number" id="f-cap-tot" min="0"></label>
+        </div>
+        <div id="bloque-videojuego" class="col-2 sub-grid" hidden>
+          <label>% Historia <input type="number" id="f-pct-hist" min="0" max="100" value="0"></label>
+          <label>% General <input type="number" id="f-pct-gen" min="0" max="100" value="0"></label>
+          <label>Logros obt. <input type="number" id="f-log-obt" min="0" value="0"></label>
+          <label>Logros tot. <input type="number" id="f-log-tot" min="0" value="0"></label>
+        </div>
+        <div id="bloque-pelicula" class="col-2 sub-grid" hidden>
+          <label>Duración (min) <input type="number" id="f-duracion" min="0"></label>
+          <label>Director <input type="text" id="f-director"></label>
+        </div>
+
+        <div class="col-2 modal-actions">
+          <button type="submit" class="btn-pri">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Franquicia -->
+  <div id="modal-franquicia" class="modal-backdrop" hidden>
+    <div class="modal-caja">
+      <div class="modal-header">
+        <h3 id="modal-franquicia-titulo">Nueva franquicia</h3>
+        <button id="btn-cerrar-franquicia" class="btn-icon">✕</button>
+      </div>
+      <form id="form-franquicia" class="form-grid">
+        <input type="hidden" id="fr-id">
+        <label class="col-2">Nombre * <input type="text" id="fr-nombre" required></label>
+        <label class="col-2">URL de portada <input type="url" id="fr-portada" placeholder="https://..."></label>
+        <label class="col-2">Descripción <textarea id="fr-descripcion" rows="3" placeholder="Orden recomendado, universo, notas..."></textarea></label>
+        <div class="col-2 modal-actions">
+          <button type="button" id="btn-eliminar-franquicia" class="btn-peligro" hidden>Eliminar</button>
+          <button type="submit" class="btn-pri">Guardar franquicia</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Capítulo / Episodio -->
+  <div id="modal-capitulo" class="modal-backdrop" hidden>
+    <div class="modal-caja">
+      <div class="modal-header">
+        <h3 id="modal-cap-titulo">Capítulo / Episodio</h3>
+        <button id="btn-cerrar-cap" class="btn-icon">✕</button>
+      </div>
+      <form id="form-capitulo" class="form-grid">
+        <input type="hidden" id="cap-id">
+        <label>Temporada / Tomo <input type="number" id="cap-temp" min="0" value="1"></label>
+        <label>Número * <input type="number" id="cap-num" min="1" required value="1"></label>
+        <label class="col-2">Nombre del capítulo * <input type="text" id="cap-nombre" required placeholder="Ej. El inicio del viaje"></label>
+        <label>Fecha emisión / vista <input type="date" id="cap-fecha"></label>
+        <label class="check-fila"><input type="checkbox" id="cap-visto"> Marcado como visto/leído</label>
+        <label class="col-2">Sinopsis / Notas personales <textarea id="cap-notas" rows="3"></textarea></label>
+        <div class="col-2 modal-actions">
+          <button type="button" id="btn-eliminar-cap" class="btn-peligro" hidden>Eliminar</button>
+          <button type="submit" class="btn-pri">Guardar capítulo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Ruleta Real -->
+  <div id="modal-ruleta" class="modal-backdrop" hidden>
+    <div class="modal-caja ruleta-caja">
+      <div class="modal-header">
+        <h3>Ruleta: ¿Qué ver o jugar hoy?</h3>
+        <button id="btn-cerrar-ruleta" class="btn-icon">✕</button>
+      </div>
+
+      <div class="ruleta-filtro">
+        <select id="ruleta-estado">
+          <option value="pendiente">Solo pendientes</option>
+          <option value="en_curso">Solo en curso</option>
+          <option value="">Todo el catálogo</option>
+        </select>
+        <select id="ruleta-tipo">
+          <option value="">Todos los tipos</option>
+          <option value="serie">Series</option>
+          <option value="pelicula">Películas</option>
+          <option value="anime">Animes</option>
+          <option value="manga">Mangas</option>
+          <option value="videojuego">Videojuegos</option>
+          <option value="documental">Documentales</option>
+          <option value="otro">Otros</option>
+        </select>
+        <button id="btn-girar-ruleta" class="btn-pri">Girar</button>
+      </div>
+
+      <div class="ruleta-escenario">
+        <div class="ruleta-puntero" aria-hidden="true">▼</div>
+        <div class="ruleta-aro">
+          <canvas id="canvas-ruleta" width="320" height="320"></canvas>
+          <div class="ruleta-centro">GO</div>
+        </div>
+      </div>
+
+      <div id="ruleta-resultado" class="ruleta-resultado">Toca "Girar" para mover la rueda.</div>
+      <div class="modal-actions">
+        <button id="btn-ruleta-abrir" class="btn-pri" hidden>Abrir ficha</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav" aria-label="Navegación móvil">
+    <button data-vista="inicio" class="activo">Inicio</button>
+    <button data-vista="lista">Mi lista</button>
+    <button data-vista="franquicias">Sagas</button>
+    <button data-vista="ajustes">Ajustes</button>
+  </nav>
+
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
