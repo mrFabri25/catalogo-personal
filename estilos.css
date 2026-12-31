@@ -110,7 +110,7 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
 .carrusel {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 145px;
+  grid-auto-columns: minmax(150px, 1fr);
   gap: .75rem;
   overflow-x: auto;
   padding-bottom: .35rem;
@@ -158,15 +158,22 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
   cursor: pointer;
 }
 .card-poster {
+  width: 100%;
   aspect-ratio: 2 / 3;
-  max-height: 235px;
+  max-height: none;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.card-poster img, .ficha-poster img { width: 100%; height: 100%; object-fit: contain; background: rgba(0, 0, 0, 0.35); display: block; }
+.card-poster img, .ficha-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
 .poster-vacio { font-size: 1.4rem; font-weight: 800; color: var(--muted); }
 .card-body { padding: .6rem .65rem; }
 .card-body h3 { margin: .3rem 0 .15rem; font-size: .88rem; line-height: 1.2; }
@@ -415,7 +422,7 @@ input[type="checkbox"] { width: auto; }
 }
 
 @media (max-width: 600px) {
-  .carrusel { grid-auto-columns: 128px; }
+  .carrusel { grid-auto-columns: calc(50% - .4rem); }
   .grid-resultados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lista-compacta { grid-template-columns: 1fr; }
   .hero { padding: 1.05rem .85rem; margin-bottom: .95rem; }
