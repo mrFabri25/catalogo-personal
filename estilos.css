@@ -267,3 +267,23 @@ body, button, input, select, textarea { font-family: Outfit, system-ui, sans-ser
 .bottom-nav button { min-height: 44px; font-weight: 700; border-radius: 12px; }
 body { padding-bottom: 6rem; }
 @media (max-width: 768px) { .ficha-poster { width: 100%; aspect-ratio: auto; height: 260px; } }
+
+/* Móvil y formularios */
+.hero p.saludo { color: var(--text); font-size: clamp(1.8rem, 8vw, 2.4rem); line-height: 1.05; margin: 0; }
+.hero { margin-top: 6rem; }
+.card-poster .poster-vacio { align-content: start; padding-top: 2.2rem; }
+.bottom-nav { background: color-mix(in srgb, var(--bg) 92%, transparent); }
+.modal-header h3 { margin: 0; font-size: 1.8rem; letter-spacing: -.03em; }
+.modal-caja { padding: 1.3rem; background: radial-gradient(22rem 16rem at 100% 0, color-mix(in srgb, var(--accent2) 35%, transparent), transparent), var(--bg); }
+.form-grid { gap: 1rem; }
+.form-grid label { font-weight: 600; }
+input, select, textarea { min-height: 48px; border-radius: 14px; font-size: 16px; }
+input[type="checkbox"] { width: 22px; min-height: 22px; accent-color: var(--accent); }
+input[type="file"] { border-style: dashed; padding: .6rem; }
+input::file-selector-button { border: 0; border-radius: 10px; padding: .45rem .8rem; margin-right: .6rem; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+.modal-actions .btn-pri { width: 100%; min-height: 52px; font-size: 1rem; }
+@media (max-width: 600px) {
+  .modal-backdrop { padding: 0; align-items: flex-end; }
+  .modal-caja { width: 100%; max-height: 94vh; border-radius: 28px 28px 0 0; }
+}
