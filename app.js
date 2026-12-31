@@ -161,9 +161,9 @@ function cambiarVista(nombre, pushHash = true, mantenerFiltro = false) {
   ocultarModalesDOM();
   pushModalEnHistorial = false;
 
-  if (nombre === 'lista' && !mantenerFiltro) {
+  if (nombre !== 'lista' && nombre !== 'ficha' && !mantenerFiltro) {
     franquiciaFiltroId = null;
-  } else if (nombre !== 'lista' && nombre !== 'ficha' && !mantenerFiltro) {
+  } else if (nombre === 'lista' && !mantenerFiltro) {
     franquiciaFiltroId = null;
   }
 
@@ -180,13 +180,21 @@ function cambiarVista(nombre, pushHash = true, mantenerFiltro = false) {
     btn.classList.toggle('activo', btn.dataset.vista === nombre);
   });
 
-  const targetHash = nombre === 'ficha' && medioActualId ? `#ficha-${medioActualId}` : `#${nombre}`;
-  const state = { vista: nombre, medioId: medioActualId, franquiciaFiltroId, modal: false };
+  const filtroDestino = nombre === 'lista' ? franquiciaFiltroId : null;
+  const estadoActual = window.history.state || {};
+  const sinCambios =
+    estadoActual.vista === nombre &&
+    (estadoActual.franquiciaFiltroId || null) === (filtroDestino || null) &&
+    (nombre !== 'ficha' || estadoActual.medioId === medioActualId) &&
+    !estadoActual.modal;
 
-  if (pushHash) {
-    history.pushState(state, '', targetHash);
-  } else {
+  const targetHash = nombre === 'ficha' && medioActualId ? `#ficha-${medioActualId}` : `#${nombre}`;
+  const state = { vista: nombre, medioId: medioActualId, franquiciaFiltroId: filtroDestino, modal: false };
+
+  if (!pushHash || sinCambios) {
     history.replaceState(state, '', targetHash);
+  } else {
+    history.pushState(state, '', targetHash);
   }
 
   if (nombre === 'inicio') renderInicio();
@@ -292,12 +300,22 @@ function abrirFranquiciaEnLista(franquiciaId) {
 function renderLista() {
   const cont = document.getElementById('contenedor-lista');
   if (!cont) return;
+
+  const frActiva = franquiciaFiltroId
+    ? franquiciasCache.find((f) => f.id === franquiciaFiltroId)
+    : null;
+
+  if (franquiciaFiltroId && !frActiva) {
+    franquiciaFiltroId = null;
+    const actual = window.history.state || {};
+    history.replaceState({ ...actual, franquiciaFiltroId: null }, '', window.location.hash || '#lista');
+  }
+
   const q = (document.getElementById('buscador')?.value || '').trim().toLowerCase();
   const tipo = document.getElementById('filtro-tipo')?.value || '';
   const estado = document.getElementById('filtro-estado')?.value || '';
   const orden = document.getElementById('orden-lista')?.value || 'reciente';
 
-  const frActiva = franquiciaFiltroId ? franquiciasCache.find((f) => f.id === franquiciaFiltroId) : null;
   const tituloLista = document.getElementById('titulo-lista');
   const btnEditarFr = document.getElementById('btn-editar-franquicia-filtro');
   if (tituloLista) tituloLista.textContent = frActiva ? `Franquicia: ${frActiva.nombre}` : 'Mi lista';
@@ -1006,9 +1024,16 @@ function wireEventos() {
         const btnAbrir = document.getElementById('btn-ruleta-abrir');
         btnAbrir.hidden = false;
         btnAbrir.onclick = () => {
+          const ganadorId = ganador.id;
           ocultarModalesDOM();
           pushModalEnHistorial = false;
-          abrirFicha(ganador.id);
+          medioActualId = ganadorId;
+          history.replaceState(
+            { vista: 'ficha', medioId: ganadorId, franquiciaFiltroId: null, modal: false },
+            '',
+            `#ficha-${ganadorId}`
+          );
+          abrirFicha(ganadorId, false);
         };
       }
     };
