@@ -142,6 +142,7 @@ function cambiarVista(nombre, guardarAnterior = true, apilar = true) {
   if (nombre === 'inicio') renderInicio();
   if (nombre === 'lista') renderLista();
   if (nombre === 'franquicias') renderFranquicias();
+  pintarChips();
 }
 
 function crearTarjetaMedio(m) {
@@ -366,6 +367,34 @@ async function avanzar(id) {
   });
 }
 
+function pintarChips() {
+  ['filtro-tipo', 'filtro-estado', 'ficha-estado-select', 'f-tipo', 'ruleta-estado'].forEach(id => {
+    const sel = document.getElementById(id);
+    let caja = document.getElementById('chips-' + id);
+    if (!caja) {
+      caja = document.createElement('div');
+      caja.id = 'chips-' + id;
+      caja.className = 'chips';
+      sel.after(caja);
+      sel.classList.add('oculto');
+    }
+    caja.hidden = sel.hidden;
+    caja.replaceChildren(...[...sel.options].map(o => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = o.textContent;
+      b.setAttribute('aria-pressed', o.value === sel.value);
+      b.onclick = e => {
+        e.preventDefault();
+        sel.value = o.value;
+        sel.dispatchEvent(new Event('change'));
+        pintarChips();
+      };
+      return b;
+    }));
+  });
+}
+
 async function registrarHistorial(medioId, texto) {
   await dbPut('historial_progreso', {
     id: uid(),
@@ -418,6 +447,7 @@ async function abrirFicha(id) {
   document.getElementById('btn-siguiente').hidden = !(esEpisodico || m.tipo === 'manga');
   await renderizarCapitulos(m.id);
   await renderizarHistorial(m.id);
+  pintarChips();
   cambiarVista('ficha');
 }
 
@@ -548,6 +578,7 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('f-director').value = medio?.director || '';
 
   actualizarBloquesTipo(document.getElementById('f-tipo').value);
+  pintarChips();
   document.getElementById('modal-form').hidden = false;
 }
 
@@ -914,6 +945,7 @@ function wireEventos() {
   document.getElementById('btn-ruleta').addEventListener('click', () => {
     document.getElementById('modal-ruleta').hidden = false;
     prepararRuleta();
+    pintarChips();
   });
   document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => document.getElementById('modal-ruleta').hidden = true);
   ['ruleta-estado', 'ruleta-tipo'].forEach(id => document.getElementById(id).addEventListener('change', prepararRuleta));
@@ -953,4 +985,5 @@ function wireEventos() {
   await refrescarCaches();
   wireEventos();
   renderInicio();
+  pintarChips();
 })();
