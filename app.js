@@ -286,7 +286,7 @@ async function abrirFicha(id) {
   const fr = franquiciasCache.find(f => f.id === m.franquicia_id);
   document.getElementById('ficha-tipo').textContent = LABELS_TIPO[m.tipo] || m.tipo;
   document.getElementById('ficha-titulo').textContent = m.titulo;
-  document.getElementById('ficha-franquicia-txt').textContent = `Franquicia / Saga: ${fr ? fr.nombre : 'Sin asignar'}`;
+  document.getElementById('ficha-franquicia-txt').textContent = `Franquicia / Saga: ${fr ? fr.nombre : 'Independiente'}`;
   document.getElementById('ficha-sinopsis').textContent = m.sinopsis || 'Sin sinopsis.';
   document.getElementById('ficha-estado-select').value = m.estado;
 
@@ -394,7 +394,7 @@ async function renderizarHistorial(medioId) {
 async function cargarSelectFranquicias(selectedId = '') {
   const sel = document.getElementById('f-franquicia');
   if (!sel) return;
-  sel.innerHTML = '<option value="">Selecciona una franquicia...</option>';
+  sel.innerHTML = '<option value="">Ninguna / Independiente</option>';
   franquiciasCache.forEach(fr => {
     const opt = document.createElement('option');
     opt.value = fr.id;
@@ -553,11 +553,6 @@ function wireEventos() {
   });
 
   document.getElementById('btn-nuevo').addEventListener('click', () => {
-    if (!franquiciasCache.length) {
-      alert('Primero crea al menos una franquicia o saga para anotar tus títulos.');
-      abrirModalFranquicia();
-      return;
-    }
     abrirModalMedio();
   });
 
@@ -582,7 +577,7 @@ function wireEventos() {
       titulo: document.getElementById('f-titulo').value.trim(),
       tipo,
       estado: document.getElementById('f-estado').value,
-      franquicia_id: document.getElementById('f-franquicia').value,
+      franquicia_id: document.getElementById('f-franquicia').value || null,
       portada: document.getElementById('f-portada').value.trim(),
       sinopsis: document.getElementById('f-sinopsis').value.trim(),
       temporada_actual: tempAct,
