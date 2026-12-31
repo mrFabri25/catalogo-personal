@@ -257,7 +257,10 @@
             <option value="re_consumo">Re-consumo</option>
           </select>
         </label>
-        <label>URL de portada <input type="url" id="f-portada" placeholder="https://..."></label>
+        <label class="col-2">Portada (subir desde el dispositivo o pegar enlace)
+          <input type="file" id="f-portada-file" accept="image/*">
+          <input type="text" id="f-portada" placeholder="O pega una URL https://... (opcional)">
+        </label>
         <label class="col-2">Sinopsis <textarea id="f-sinopsis" rows="2"></textarea></label>
 
         <div id="bloque-episodico" class="col-2 sub-grid">
@@ -298,7 +301,10 @@
       <form id="form-franquicia" class="form-grid">
         <input type="hidden" id="fr-id">
         <label class="col-2">Nombre * <input type="text" id="fr-nombre" required></label>
-        <label class="col-2">URL de portada <input type="url" id="fr-portada" placeholder="https://..."></label>
+        <label class="col-2">Portada (subir desde el dispositivo o pegar enlace)
+          <input type="file" id="fr-portada-file" accept="image/*">
+          <input type="text" id="fr-portada" placeholder="O pega una URL https://... (opcional)">
+        </label>
         <label class="col-2">Descripción <textarea id="fr-descripcion" rows="3" placeholder="Orden recomendado, universo, notas..."></textarea></label>
         <div class="col-2 modal-actions">
           <button type="button" id="btn-eliminar-franquicia" class="btn-peligro" hidden>Eliminar</button>
