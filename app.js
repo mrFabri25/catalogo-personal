@@ -1,6 +1,6 @@
 const CFG_KEY = 'catalogo_cfg_v1';
 const defaultCfg = {
-  tituloApp: 'MI CATÁLOGO',
+  tituloApp: 'Netbrix',
   tema: 'aurora',
   acento: 'coral',
   mostrarTipo: true,
@@ -11,12 +11,12 @@ let cfg = { ...defaultCfg };
 let mediosCache = [];
 let franquiciasCache = [];
 let vistaActual = 'inicio';
-let historialVistas = ['inicio'];
 let medioActualId = null;
 let franquiciaFiltroId = null;
 let modoLista = 'posters';
 let ruletaAngulo = 0;
 let ruletaCandidatos = [];
+let ignorarPopstate = false;
 
 const LABELS_TIPO = {
   serie: 'Serie',
@@ -36,6 +36,8 @@ const LABELS_ESTADO = {
   abandonado: 'Abandonado',
   re_consumo: 'Re-consumo'
 };
+
+const MODAL_IDS = ['modal-form', 'modal-franquicia', 'modal-capitulo', 'modal-ruleta'];
 
 function uid() {
   return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2);
@@ -71,7 +73,7 @@ function cargarCfg() {
 function aplicarCfgUI() {
   document.body.dataset.tema = cfg.tema;
   document.body.dataset.acento = cfg.acento;
-  const titulo = (cfg.tituloApp || 'MI CATÁLOGO').trim() || 'MI CATÁLOGO';
+  const titulo = (cfg.tituloApp || defaultCfg.tituloApp).trim() || defaultCfg.tituloApp;
   document.title = titulo;
 
   const logo = document.getElementById('app-logo');
@@ -91,6 +93,32 @@ function aplicarCfgUI() {
   const fEstado = document.getElementById('filtro-estado');
   if (fTipo) fTipo.hidden = !cfg.mostrarTipo;
   if (fEstado) fEstado.hidden = !cfg.mostrarEstado;
+}
+
+function hayModalAbierto() {
+  return MODAL_IDS.some((id) => {
+    const el = document.getElementById(id);
+    return el && !el.hidden;
+  });
+}
+
+function cerrarModales() {
+  MODAL_IDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+}
+
+function abrirModalConHistorial(modalId) {
+  cerrarModales();
+  const el = document.getElementById(modalId);
+  if (el) el.hidden = false;
+  const hash = window.location.hash || `#${vistaActual}`;
+  history.pushState(
+    { vista: vistaActual, medioId: medioActualId, franquiciaFiltroId, modalId },
+    '',
+    hash
+  );
 }
 
 async function comprimirImagen(file, maxSize = 600, calidad = 0.78) {
@@ -122,8 +150,9 @@ async function refrescarCaches() {
   ]);
 }
 
-function cambiarVista(nombre, pushHash = true) {
-  if (nombre !== 'lista') {
+function cambiarVista(nombre, pushHash = true, mantenerFiltro = false) {
+  cerrarModales();
+  if (nombre !== 'lista' && !mantenerFiltro) {
     franquiciaFiltroId = null;
   }
   vistaActual = nombre;
@@ -135,12 +164,15 @@ function cambiarVista(nombre, pushHash = true) {
     btn.classList.toggle('activo', btn.dataset.vista === nombre);
   });
 
+  const targetHash = nombre === 'ficha' && medioActualId ? `#ficha-${medioActualId}` : `#${nombre}`;
+  const state = { vista: nombre, medioId: medioActualId, franquiciaFiltroId, modalId: null };
+
   if (pushHash) {
-    const targetHash = nombre === 'ficha' && medioActualId ? `#ficha-${medioActualId}` : `#${nombre}`;
-    if (window.location.hash !== targetHash) {
-      history.pushState({ vista: nombre, medioId: medioActualId }, '', targetHash);
+    if (window.location.hash !== targetHash || window.history.state?.vista !== nombre) {
+      history.pushState(state, '', targetHash);
     }
-    historialVistas.push(nombre);
+  } else if (!window.history.state) {
+    history.replaceState(state, '', targetHash);
   }
 
   if (nombre === 'inicio') renderInicio();
@@ -161,12 +193,14 @@ function crearTarjetaMedio(m) {
   card.className = 'card-medio';
   card.dataset.id = m.id;
   const fr = franquiciasCache.find((f) => f.id === m.franquicia_id);
+  const tipoLabel = escapeHtml(LABELS_TIPO[m.tipo] || m.tipo);
+  const estadoLabel = escapeHtml(LABELS_ESTADO[m.estado] || m.estado);
   card.innerHTML = `
     <div class="card-poster">${renderPoster(m.portada, m.titulo)}</div>
     <div class="card-body">
-      <span class="badge">${LABELS_TIPO[m.tipo] || m.tipo}</span>
+      <span class="badge">${tipoLabel}</span>
       <h3>${escapeHtml(m.titulo)}</h3>
-      <small>${fr ? escapeHtml(fr.nombre) : 'Independiente'} · ${LABELS_ESTADO[m.estado] || m.estado}</small>
+      <small>${fr ? escapeHtml(fr.nombre) : 'Independiente'} · ${estadoLabel}</small>
     </div>
   `;
   card.addEventListener('click', () => abrirFicha(m.id));
@@ -238,7 +272,7 @@ function abrirFranquiciaEnLista(franquiciaId) {
   franquiciaFiltroId = franquiciaId;
   const bus = document.getElementById('buscador');
   if (bus) bus.value = '';
-  cambiarVista('lista');
+  cambiarVista('lista', true, true);
 }
 
 function renderLista() {
@@ -318,7 +352,10 @@ async function registrarHistorial(medioId, texto) {
 async function sincronizarProgresoDesdeCapitulos(medioId) {
   const medio = await dbGet('medios', medioId);
   if (!medio) return;
-  const caps = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioId);
+  const tempActual = Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1;
+  const caps = (await dbGetAll('capitulos_detalle')).filter(
+    (c) => c.medio_id === medioId && (Number.isFinite(Number(c.temporada)) ? Number(c.temporada) : 1) === tempActual
+  );
   const vistos = caps.filter((c) => c.visto);
   const maxEp = vistos.reduce((max, c) => Math.max(max, Number(c.numero) || 0), 0);
   medio.episodio_actual = maxEp;
@@ -327,7 +364,7 @@ async function sincronizarProgresoDesdeCapitulos(medioId) {
   await refrescarCaches();
 }
 
-async function abrirFicha(id) {
+async function abrirFicha(id, pushHash = true) {
   const m = await dbGet('medios', id);
   if (!m) return;
   medioActualId = m.id;
@@ -367,7 +404,7 @@ async function abrirFicha(id) {
 
   await renderizarCapitulos(m.id);
   await renderizarHistorial(m.id);
-  cambiarVista('ficha');
+  cambiarVista('ficha', pushHash, true);
 }
 
 async function renderizarCapitulos(medioId) {
@@ -403,13 +440,14 @@ async function renderizarCapitulos(medioId) {
 
   filtrados.forEach((cap) => {
     const temp = Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
+    const numSafe = escapeHtml(cap.numero);
     const item = document.createElement('div');
     item.className = `cap-card ${cap.visto ? 'visto' : ''}`;
     item.innerHTML = `
       <div class="cap-main">
         <input type="checkbox" ${cap.visto ? 'checked' : ''} aria-label="Marcar capítulo">
         <div>
-          <strong>S${temp} · #${cap.numero} — ${escapeHtml(cap.nombre)}</strong>
+          <strong>S${escapeHtml(temp)} · #${numSafe} — ${escapeHtml(cap.nombre)}</strong>
           ${cap.notas ? `<p>${escapeHtml(cap.notas)}</p>` : ''}
         </div>
       </div>
@@ -420,8 +458,7 @@ async function renderizarCapitulos(medioId) {
       await dbPut('capitulos_detalle', cap);
       await registrarHistorial(medioId, `${cap.visto ? 'Vio' : 'Desmarcó'} S${temp} #${cap.numero}`);
       await sincronizarProgresoDesdeCapitulos(medioId);
-      await renderizarCapitulos(medioId);
-      await renderizarHistorial(medioId);
+      await abrirFicha(medioId, false);
     });
     item.querySelector('.btn-editar-cap').addEventListener('click', () => abrirModalCapitulo(cap));
     cont.appendChild(item);
@@ -486,7 +523,7 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('f-director').value = medio?.director || '';
 
   actualizarBloquesTipo(document.getElementById('f-tipo').value);
-  document.getElementById('modal-form').hidden = false;
+  abrirModalConHistorial('modal-form');
 }
 
 async function generarCapitulosAutomaticos(medio, totalEpisodios) {
@@ -494,9 +531,18 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
   const total = Math.max(0, Number(totalEpisodios) || 0);
   if (!total) return;
 
-  const prevGenerado = Number(medio.autogenerado_hasta?.[temp] || 0);
+  const existentes = (await dbGetAll('capitulos_detalle'))
+    .filter((c) => c.medio_id === medio.id && Number(c.temporada) === temp);
+  const maxExistente = existentes.reduce((max, c) => Math.max(max, Number(c.numero) || 0), 0);
+
+  const tieneRegistroPrevio = Boolean(medio.autogenerado_hasta && Object.prototype.hasOwnProperty.call(medio.autogenerado_hasta, temp));
+  const prevGenerado = tieneRegistroPrevio ? Number(medio.autogenerado_hasta[temp] || 0) : maxExistente;
   const inicio = Math.max(1, prevGenerado + 1);
-  if (inicio > total) return;
+  if (inicio > total) {
+    medio.autogenerado_hasta = { ...(medio.autogenerado_hasta || {}), [temp]: Math.max(prevGenerado, total) };
+    await dbPut('medios', medio);
+    return;
+  }
 
   const cantidad = total - inicio + 1;
   if (cantidad > 150) {
@@ -504,10 +550,7 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
     if (!ok) return;
   }
 
-  const existentes = (await dbGetAll('capitulos_detalle'))
-    .filter((c) => c.medio_id === medio.id && Number(c.temporada) === temp);
   const nums = new Set(existentes.map((c) => Number(c.numero)));
-
   let creados = 0;
   for (let n = inicio; n <= total; n++) {
     if (!nums.has(n)) {
@@ -541,7 +584,7 @@ function abrirModalFranquicia(fr = null) {
   document.getElementById('fr-portada-file').value = '';
   document.getElementById('fr-descripcion').value = fr?.descripcion || '';
   document.getElementById('btn-eliminar-franquicia').hidden = !fr;
-  document.getElementById('modal-franquicia').hidden = false;
+  abrirModalConHistorial('modal-franquicia');
 }
 
 function abrirModalCapitulo(cap = null) {
@@ -555,7 +598,7 @@ function abrirModalCapitulo(cap = null) {
   document.getElementById('cap-visto').checked = !!cap?.visto;
   document.getElementById('cap-notas').value = cap?.notas || '';
   document.getElementById('btn-eliminar-cap').hidden = !cap;
-  document.getElementById('modal-capitulo').hidden = false;
+  abrirModalConHistorial('modal-capitulo');
 }
 
 function dibujarRuleta() {
@@ -613,21 +656,30 @@ function wireEventos() {
   });
 
   window.addEventListener('popstate', (e) => {
-    const state = e.state;
-    if (state?.vista === 'ficha' && state.medioId) {
-      abrirFicha(state.medioId);
-    } else if (state?.vista) {
-      cambiarVista(state.vista, false);
-    } else {
-      const h = (window.location.hash || '#inicio').replace('#', '');
-      if (h.startsWith('ficha-')) abrirFicha(h.replace('ficha-', ''));
-      else cambiarVista(['inicio', 'lista', 'franquicias', 'ajustes'].includes(h) ? h : 'inicio', false);
+    if (ignorarPopstate) return;
+    if (hayModalAbierto()) {
+      cerrarModales();
+      return;
     }
+    const state = e.state;
+    if (state) {
+      franquiciaFiltroId = state.franquiciaFiltroId || null;
+      medioActualId = state.medioId || null;
+      if (state.vista === 'ficha' && state.medioId) {
+        abrirFicha(state.medioId, false);
+      } else {
+        cambiarVista(state.vista || 'inicio', false, true);
+      }
+      return;
+    }
+    const h = (window.location.hash || '#inicio').replace('#', '');
+    if (h.startsWith('ficha-')) abrirFicha(h.replace('ficha-', ''), false);
+    else cambiarVista(['inicio', 'lista', 'franquicias', 'ajustes'].includes(h) ? h : 'inicio', false);
   });
 
   document.getElementById('btn-nuevo').addEventListener('click', () => abrirModalMedio());
   document.getElementById('f-tipo').addEventListener('change', (e) => actualizarBloquesTipo(e.target.value));
-  document.getElementById('btn-cerrar-modal').addEventListener('click', () => { document.getElementById('modal-form').hidden = true; });
+  document.getElementById('btn-cerrar-modal').addEventListener('click', () => cerrarModales());
 
   document.getElementById('f-portada-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -674,16 +726,16 @@ function wireEventos() {
       await generarCapitulosAutomaticos(medio, epTot);
     }
 
-    document.getElementById('modal-form').hidden = true;
+    cerrarModales();
     await refrescarCaches();
     renderInicio();
     renderLista();
-    if (medioActualId === medio.id) await abrirFicha(medio.id);
+    if (medioActualId === medio.id) await abrirFicha(medio.id, false);
   });
 
   // Franquicias
   document.getElementById('btn-nueva-franquicia').addEventListener('click', () => abrirModalFranquicia());
-  document.getElementById('btn-cerrar-franquicia').addEventListener('click', () => { document.getElementById('modal-franquicia').hidden = true; });
+  document.getElementById('btn-cerrar-franquicia').addEventListener('click', () => cerrarModales());
   document.getElementById('fr-portada-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (file) document.getElementById('fr-portada').value = await comprimirImagen(file);
@@ -698,7 +750,7 @@ function wireEventos() {
       portada: sanitizeUrl(document.getElementById('fr-portada').value),
       descripcion: document.getElementById('fr-descripcion').value.trim()
     });
-    document.getElementById('modal-franquicia').hidden = true;
+    cerrarModales();
     await refrescarCaches();
     renderFranquicias();
     renderLista();
@@ -707,17 +759,24 @@ function wireEventos() {
 
   document.getElementById('btn-eliminar-franquicia').addEventListener('click', async () => {
     const id = document.getElementById('fr-id').value;
-    if (!id || !confirm('¿Eliminar esta franquicia?')) return;
+    if (!id || !confirm('¿Eliminar esta franquicia? Sus títulos pasarán a independientes.')) return;
+    const afectados = mediosCache.filter((m) => m.franquicia_id === id);
+    for (const m of afectados) {
+      await dbPut('medios', { ...m, franquicia_id: null });
+    }
     await dbDelete('franquicias', id);
-    document.getElementById('modal-franquicia').hidden = true;
+    if (franquiciaFiltroId === id) franquiciaFiltroId = null;
+    cerrarModales();
     await refrescarCaches();
     renderFranquicias();
+    renderLista();
+    renderInicio();
   });
 
   // Ficha
   document.getElementById('btn-volver-ficha').addEventListener('click', () => {
     if (window.history.length > 1) window.history.back();
-    else cambiarVista('inicio', false);
+    else cambiarVista('lista', false, true);
   });
   document.getElementById('btn-ficha-editar').addEventListener('click', async () => {
     if (medioActualId) abrirModalMedio(await dbGet('medios', medioActualId));
@@ -730,7 +789,7 @@ function wireEventos() {
     await dbDelete('medios', id);
     medioActualId = null;
     await refrescarCaches();
-    cambiarVista('lista');
+    cambiarVista('lista', true, true);
   });
   document.getElementById('ficha-estado-select').addEventListener('change', async (e) => {
     if (!medioActualId) return;
@@ -749,7 +808,7 @@ function wireEventos() {
     if (medioActualId) renderizarCapitulos(medioActualId);
   });
   document.getElementById('btn-nuevo-capitulo').addEventListener('click', () => abrirModalCapitulo());
-  document.getElementById('btn-cerrar-cap').addEventListener('click', () => { document.getElementById('modal-capitulo').hidden = true; });
+  document.getElementById('btn-cerrar-cap').addEventListener('click', () => cerrarModales());
 
   document.getElementById('form-capitulo').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -766,18 +825,18 @@ function wireEventos() {
       notas: document.getElementById('cap-notas').value.trim()
     };
     await dbPut('capitulos_detalle', cap);
-    document.getElementById('modal-capitulo').hidden = true;
+    cerrarModales();
     await sincronizarProgresoDesdeCapitulos(medioActualId);
-    await renderizarCapitulos(medioActualId);
+    await abrirFicha(medioActualId, false);
   });
 
   document.getElementById('btn-eliminar-cap').addEventListener('click', async () => {
     const id = document.getElementById('cap-id').value;
     if (!id || !medioActualId) return;
     await dbDelete('capitulos_detalle', id);
-    document.getElementById('modal-capitulo').hidden = true;
+    cerrarModales();
     await sincronizarProgresoDesdeCapitulos(medioActualId);
-    await renderizarCapitulos(medioActualId);
+    await abrirFicha(medioActualId, false);
   });
 
   const marcarTodos = async (visto) => {
@@ -789,8 +848,7 @@ function wireEventos() {
     }
     await registrarHistorial(medioActualId, visto ? 'Marcó todos los capítulos como vistos' : 'Marcó todos los capítulos como no vistos');
     await sincronizarProgresoDesdeCapitulos(medioActualId);
-    await renderizarCapitulos(medioActualId);
-    await renderizarHistorial(medioActualId);
+    await abrirFicha(medioActualId, false);
   };
   document.getElementById('btn-caps-todos-vistos').addEventListener('click', () => marcarTodos(true));
   document.getElementById('btn-caps-todos-no-vistos').addEventListener('click', () => marcarTodos(false));
@@ -809,7 +867,7 @@ function wireEventos() {
   // Ajustes
   document.getElementById('btn-guardar-ajustes').addEventListener('click', () => {
     const inputTitulo = document.getElementById('cfg-titulo-app').value.trim();
-    cfg.tituloApp = inputTitulo || 'MI CATÁLOGO';
+    cfg.tituloApp = inputTitulo || defaultCfg.tituloApp;
     cfg.tema = document.getElementById('cfg-tema').value;
     cfg.acento = document.getElementById('cfg-acento').value;
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
@@ -882,10 +940,10 @@ function wireEventos() {
 
   // Ruleta
   document.getElementById('btn-ruleta').addEventListener('click', () => {
-    document.getElementById('modal-ruleta').hidden = false;
     prepararRuleta();
+    abrirModalConHistorial('modal-ruleta');
   });
-  document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => { document.getElementById('modal-ruleta').hidden = true; });
+  document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => cerrarModales());
   ['ruleta-estado', 'ruleta-tipo'].forEach((id) => document.getElementById(id).addEventListener('change', prepararRuleta));
   document.getElementById('btn-girar-ruleta').addEventListener('click', () => {
     if (!ruletaCandidatos.length) return;
@@ -909,7 +967,7 @@ function wireEventos() {
         const btnAbrir = document.getElementById('btn-ruleta-abrir');
         btnAbrir.hidden = false;
         btnAbrir.onclick = () => {
-          document.getElementById('modal-ruleta').hidden = true;
+          cerrarModales();
           abrirFicha(ganador.id);
         };
       }
@@ -922,5 +980,13 @@ function wireEventos() {
   cargarCfg();
   await refrescarCaches();
   wireEventos();
-  renderInicio();
+
+  const h = (window.location.hash || '#inicio').replace('#', '');
+  if (h.startsWith('ficha-')) {
+    await abrirFicha(h.replace('ficha-', ''), false);
+  } else if (['inicio', 'lista', 'franquicias', 'ajustes'].includes(h)) {
+    cambiarVista(h, false);
+  } else {
+    renderInicio();
+  }
 })();
