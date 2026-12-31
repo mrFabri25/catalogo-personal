@@ -52,7 +52,7 @@ async function dbPut(storeName, value) {
     const tx = db.transaction(storeName, 'readwrite');
     tx.objectStore(storeName).put(value);
     tx.oncomplete = () => resolve(value);
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => reject(req.error);
   });
 }
 
