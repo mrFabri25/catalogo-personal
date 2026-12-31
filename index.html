@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Netbrix</title>
-  <link rel="stylesheet" href="estilos.css?v=7">
+  <link rel="stylesheet" href="estilos.css?v=8">
 </head>
 <body data-tema="aurora" data-acento="coral">
   <div class="bg-orb orb-1" aria-hidden="true"></div>
@@ -149,6 +149,7 @@
 
           <div id="ficha-metricas" class="ficha-metricas"></div>
           <div id="ficha-desglose-temps" class="desglose-temps" hidden></div>
+          <div id="ficha-sinopsis-temp" class="sinopsis-temp-box" hidden></div>
         </div>
       </div>
 
@@ -277,6 +278,10 @@
             <input type="text" id="f-desglose-temps" placeholder="Ej. T1:12, T2:24, T3:10">
             <small class="ayuda-campo">Si pones T1:12, T2:24, T3:10 se crean los episodios de cada temporada.</small>
           </label>
+          <label class="col-2">Sinopsis por temporadas (opcional)
+            <textarea id="f-sinopsis-temps" rows="2" placeholder="Ej. T1: Comienza la aventura | T2: El torneo"></textarea>
+            <small class="ayuda-campo">Separa temporadas con | o salto de línea (T1: texto | T2: texto).</small>
+          </label>
         </div>
         <div id="bloque-manga" class="col-2 sub-grid" hidden>
           <label>Tomo actual (opcional) <input type="number" id="f-tomo-act" min="0" value="0"></label>
@@ -336,6 +341,10 @@
         <label class="col-2">Nombre del capítulo * <input type="text" id="cap-nombre" required placeholder="Ej. El inicio del viaje"></label>
         <label>Fecha emisión / vista (opcional) <input type="date" id="cap-fecha"></label>
         <label class="check-fila"><input type="checkbox" id="cap-visto"> Marcado como visto/leído</label>
+        <label class="col-2">Imagen del capítulo (opcional: subir archivo o pegar enlace)
+          <input type="file" id="cap-imagen-file" accept="image/*">
+          <input type="text" id="cap-imagen" placeholder="O pega una URL https://... (opcional)">
+        </label>
         <label class="col-2">Sinopsis / Notas personales (opcional) <textarea id="cap-notas" rows="3"></textarea></label>
         <div class="col-2 modal-actions">
           <button type="button" id="btn-eliminar-cap" class="btn-peligro" hidden>Eliminar</button>
@@ -393,7 +402,7 @@
     <button data-vista="ajustes">Ajustes</button>
   </nav>
 
-  <script src="db.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="db.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
