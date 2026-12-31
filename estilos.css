@@ -219,3 +219,27 @@ button:active { transform: scale(.95); }
 .aviso button { border: 0; background: none; color: #0f172a; font-weight: 800; text-decoration: underline; cursor: pointer; }
 .lista-compacta .card-medio { display: grid; grid-template-columns: 64px 1fr; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Estilo A y variantes */
+body { --accent2: color-mix(in srgb, var(--accent) 55%, #3b1b8f); }
+body[data-tema="cine"] { --bg: #090616; }
+body[data-tema="cine"][data-acento="estilo"] { --accent: #ff2e88; --accent2: #7b4dff; }
+body[data-tema="biblioteca"] { --bg: #eef0ff; --text: #17123a; --muted: #4f4a75; --panel: #fff; --border: #17123a22; }
+body[data-tema="biblioteca"][data-acento="estilo"] { --accent: #4b35e8; --accent2: #a21caf; }
+body[data-tema="arcade"] { --bg: #07131f; }
+body[data-tema="arcade"][data-acento="estilo"] { --accent: #0f9f86; --accent2: #1667c9; }
+body[data-tema="atardecer"] { --bg: #1c0b14; }
+body[data-tema="atardecer"][data-acento="estilo"] { --accent: #e0475b; --accent2: #b45309; }
+body[data-tema="oceano"] { --bg: #041824; }
+body[data-tema="oceano"][data-acento="estilo"] { --accent: #0284c7; --accent2: #4f46e5; }
+body { background: radial-gradient(40rem 30rem at 100% 0, color-mix(in srgb, var(--accent2) 35%, transparent), transparent), radial-gradient(36rem 28rem at 0 55%, color-mix(in srgb, var(--accent) 22%, transparent), transparent), var(--bg); background-attachment: fixed; }
+.logo { font-size: 1.35rem; letter-spacing: -.03em; color: var(--accent); }
+.saludo { font-weight: 700; }
+.btn-pri, .card-mas, .hero-badge, .badge { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+.btn-pri { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent2) 40%, transparent); }
+.btn-pri, .btn-sec, .btn-peligro { border-radius: 12px; font-weight: 700; }
+.card-medio, .panel-ajuste, .ficha-seccion, .modal-caja { border-radius: 22px; box-shadow: 0 14px 34px #0003; }
+.hero, .ficha-poster { box-shadow: 0 14px 28px #0005; }
+.hero::before { background: var(--fondo, none) center 25% / cover, linear-gradient(145deg, #ff8a3d, var(--accent) 45%, var(--accent2)); }
+h1, .vista-header h2 { letter-spacing: -.03em; }
+.vista-header h2 { font-size: 2rem; }
