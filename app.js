@@ -14,6 +14,7 @@ let vistaActual = 'inicio';
 let vistaAnteriorFicha = 'inicio';
 let medioActualId = null;
 let franquiciaFiltroId = null;
+let temporadaFiltroFicha = null;
 let modoLista = 'posters';
 let ruletaAngulo = 0;
 let ruletaCandidatos = [];
@@ -61,6 +62,23 @@ function sanitizeUrl(url = '') {
     return '';
   }
   return '';
+}
+
+function parsearDesgloseTemporadas(texto = '') {
+  const mapa = {};
+  const limpio = String(texto).trim();
+  if (!limpio) return mapa;
+  limpio.split(/[,;\n]+/).forEach((parte) => {
+    const match = parte.trim().match(/^(?:[tsTS]\s*)?(\d+)\s*[:=xX]\s*(\d+)$/);
+    if (match) {
+      const temp = Number(match[1]);
+      const cant = Number(match[2]);
+      if (Number.isFinite(temp) && temp >= 0 && Number.isFinite(cant) && cant > 0) {
+        mapa[temp] = cant;
+      }
+    }
+  });
+  return mapa;
 }
 
 function cargarCfg() {
@@ -169,6 +187,7 @@ function cambiarVista(nombre, pushHash = true, mantenerFiltro = false) {
 
   if (nombre !== 'ficha') {
     vistaAnteriorFicha = nombre;
+    temporadaFiltroFicha = null;
   }
 
   vistaActual = nombre;
@@ -406,6 +425,9 @@ async function sincronizarProgresoDesdeCapitulos(medioId, temporadaPreferida = n
 async function abrirFicha(id, pushHash = true) {
   const m = await dbGet('medios', id);
   if (!m) return;
+  if (medioActualId !== m.id) {
+    temporadaFiltroFicha = null;
+  }
   medioActualId = m.id;
 
   const fr = franquiciasCache.find((f) => f.id === m.franquicia_id);
@@ -445,6 +467,53 @@ async function abrirFicha(id, pushHash = true) {
   cambiarVista('ficha', pushHash, true);
 }
 
+function renderizarDesgloseTemporadas(todos, medioId) {
+  const cont = document.getElementById('ficha-desglose-temps');
+  if (!cont) return;
+
+  const porTemp = new Map();
+  todos.forEach((c) => {
+    const t = Number.isFinite(Number(c.temporada)) ? Number(c.temporada) : 1;
+    if (!porTemp.has(t)) porTemp.set(t, { total: 0, vistos: 0 });
+    const entry = porTemp.get(t);
+    entry.total++;
+    if (c.visto) entry.vistos++;
+  });
+
+  if (porTemp.size === 0) {
+    cont.hidden = true;
+    cont.innerHTML = '';
+    return;
+  }
+
+  cont.hidden = false;
+  const tempsOrdenadas = Array.from(porTemp.keys()).sort((a, b) => a - b);
+  cont.innerHTML = '';
+
+  const btnTodas = document.createElement('button');
+  btnTodas.type = 'button';
+  btnTodas.className = `temp-chip ${temporadaFiltroFicha === null ? 'activo' : ''}`;
+  btnTodas.textContent = `Todas (${todos.filter((c) => c.visto).length}/${todos.length})`;
+  btnTodas.addEventListener('click', () => {
+    temporadaFiltroFicha = null;
+    renderizarCapitulos(medioId);
+  });
+  cont.appendChild(btnTodas);
+
+  tempsOrdenadas.forEach((t) => {
+    const data = porTemp.get(t);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `temp-chip ${temporadaFiltroFicha === t ? 'activo' : ''}`;
+    btn.textContent = `T${t}: ${data.vistos}/${data.total}`;
+    btn.addEventListener('click', () => {
+      temporadaFiltroFicha = temporadaFiltroFicha === t ? null : t;
+      renderizarCapitulos(medioId);
+    });
+    cont.appendChild(btn);
+  });
+}
+
 async function renderizarCapitulos(medioId) {
   const todos = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioId);
   todos.sort((a, b) => (Number(a.temporada) - Number(b.temporada)) || (Number(a.numero) - Number(b.numero)));
@@ -462,8 +531,12 @@ async function renderizarCapitulos(medioId) {
     wrap.hidden = true;
   }
 
+  renderizarDesgloseTemporadas(todos, medioId);
+
   const filtro = document.getElementById('filtro-caps-visto')?.value || 'todos';
   const filtrados = todos.filter((c) => {
+    const t = Number.isFinite(Number(c.temporada)) ? Number(c.temporada) : 1;
+    if (temporadaFiltroFicha !== null && t !== temporadaFiltroFicha) return false;
     if (filtro === 'vistos') return c.visto;
     if (filtro === 'pendientes') return !c.visto;
     return true;
@@ -549,6 +622,8 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('f-temp-act').value = tempVal;
   document.getElementById('f-ep-act').value = medio?.episodio_actual || 0;
   document.getElementById('f-ep-tot').value = medio?.episodios_totales || '';
+  const inputDesglose = document.getElementById('f-desglose-temps');
+  if (inputDesglose) inputDesglose.value = medio?.desglose_temporadas || '';
   document.getElementById('f-tomo-act').value = medio?.tomo_actual || 0;
   document.getElementById('f-cap-act').value = medio?.capitulo_actual || 0;
   document.getElementById('f-cap-tot').value = medio?.capitulos_totales || '';
@@ -563,10 +638,9 @@ async function abrirModalMedio(medio = null) {
   abrirModal('modal-form');
 }
 
-async function generarCapitulosAutomaticos(medio, totalEpisodios) {
-  const temp = Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1;
+async function generarCapitulosParaTemporada(medio, temp, totalEpisodios) {
   const total = Math.max(0, Number(totalEpisodios) || 0);
-  if (!total) return;
+  if (!total) return 0;
 
   const autoMap = { ...(medio.autogenerado_hasta || {}) };
   const borradosMap = { ...(medio.eliminados_caps || {}) };
@@ -583,14 +657,7 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
   if (inicio > total) {
     autoMap[temp] = Math.max(prevGenerado, total);
     medio.autogenerado_hasta = autoMap;
-    await dbPut('medios', medio);
-    return;
-  }
-
-  const cantidad = total - inicio + 1;
-  if (cantidad > 150) {
-    const ok = confirm(`Vas a generar ${cantidad} capítulos para la saga/temporada ${temp}. ¿Continuar?`);
-    if (!ok) return;
+    return 0;
   }
 
   const numsExistentes = new Set(existentes.map((c) => Number(c.numero)));
@@ -613,8 +680,38 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
 
   autoMap[temp] = Math.max(prevGenerado, total);
   medio.autogenerado_hasta = autoMap;
-  await dbPut('medios', medio);
+  return creados;
+}
 
+async function generarCapitulosAutomaticos(medio, totalEpisodios, desgloseMapa = {}) {
+  const entradas = Object.entries(desgloseMapa);
+  if (entradas.length > 0) {
+    const totalEstimado = entradas.reduce((acc, [, cant]) => acc + Number(cant), 0);
+    if (totalEstimado > 250) {
+      const ok = confirm(`Vas a generar hasta ${totalEstimado} capítulos en ${entradas.length} temporada(s). ¿Continuar?`);
+      if (!ok) return;
+    }
+    let creadosTotal = 0;
+    for (const [tStr, cant] of entradas) {
+      creadosTotal += await generarCapitulosParaTemporada(medio, Number(tStr), Number(cant));
+    }
+    await dbPut('medios', medio);
+    if (creadosTotal > 0) {
+      await registrarHistorial(medio.id, `Generó ${creadosTotal} capítulo(s) en ${entradas.length} temporada(s)`);
+    }
+    return;
+  }
+
+  const temp = Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1;
+  const total = Math.max(0, Number(totalEpisodios) || 0);
+  if (!total) return;
+
+  if (total > 150) {
+    const ok = confirm(`Vas a generar hasta ${total} capítulos para la saga/temporada ${temp}. ¿Continuar?`);
+    if (!ok) return;
+  }
+  const creados = await generarCapitulosParaTemporada(medio, temp, total);
+  await dbPut('medios', medio);
   if (creados > 0) {
     await registrarHistorial(medio.id, `Generó ${creados} capítulo(s) en S${temp}`);
   }
@@ -632,7 +729,7 @@ function abrirModalFranquicia(fr = null) {
 }
 
 function abrirModalCapitulo(cap = null) {
-  const temp = cap && Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
+  const temp = cap && Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : (temporadaFiltroFicha ?? 1);
   document.getElementById('modal-cap-titulo').textContent = cap ? 'Editar capítulo' : 'Agregar capítulo';
   document.getElementById('cap-id').value = cap?.id || '';
   document.getElementById('cap-temp').value = temp;
@@ -738,6 +835,8 @@ function wireEventos() {
     const tempRaw = Number(document.getElementById('f-temp-act').value);
     const tempAct = Number.isFinite(tempRaw) && tempRaw >= 0 ? tempRaw : 1;
     const epTot = Number(document.getElementById('f-ep-tot').value) || 0;
+    const desgloseTxt = (document.getElementById('f-desglose-temps')?.value || '').trim();
+    const desgloseMapa = parsearDesgloseTemporadas(desgloseTxt);
 
     const medio = {
       id: idExistente || uid(),
@@ -750,6 +849,7 @@ function wireEventos() {
       temporada_actual: tempAct,
       episodio_actual: Number(document.getElementById('f-ep-act').value) || 0,
       episodios_totales: epTot,
+      desglose_temporadas: desgloseTxt,
       autogenerado_hasta: anterior?.autogenerado_hasta || {},
       eliminados_caps: anterior?.eliminados_caps || {},
       tomo_actual: Number(document.getElementById('f-tomo-act').value) || 0,
@@ -767,8 +867,8 @@ function wireEventos() {
 
     await dbPut('medios', medio);
     await registrarHistorial(medio.id, anterior ? 'Editó los detalles' : 'Agregó el registro');
-    if (['serie', 'anime', 'documental', 'otro'].includes(tipo) && epTot > 0) {
-      await generarCapitulosAutomaticos(medio, epTot);
+    if (['serie', 'anime', 'documental', 'otro'].includes(tipo) && (epTot > 0 || Object.keys(desgloseMapa).length > 0)) {
+      await generarCapitulosAutomaticos(medio, epTot, desgloseMapa);
     }
 
     cerrarModalUI();
@@ -898,13 +998,18 @@ function wireEventos() {
 
   const marcarTodos = async (visto) => {
     if (!medioActualId) return;
-    const caps = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioActualId);
+    const caps = (await dbGetAll('capitulos_detalle')).filter((c) => {
+      if (c.medio_id !== medioActualId) return false;
+      const t = Number.isFinite(Number(c.temporada)) ? Number(c.temporada) : 1;
+      return temporadaFiltroFicha === null || t === temporadaFiltroFicha;
+    });
     for (const c of caps) {
       c.visto = visto;
       await dbPut('capitulos_detalle', c);
     }
-    await registrarHistorial(medioActualId, visto ? 'Marcó todos los capítulos como vistos' : 'Marcó todos los capítulos como no vistos');
-    await sincronizarProgresoDesdeCapitulos(medioActualId);
+    const alcance = temporadaFiltroFicha === null ? 'todos los capítulos' : `la temporada T${temporadaFiltroFicha}`;
+    await registrarHistorial(medioActualId, visto ? `Marcó ${alcance} como vistos` : `Marcó ${alcance} como no vistos`);
+    await sincronizarProgresoDesdeCapitulos(medioActualId, temporadaFiltroFicha);
     await abrirFicha(medioActualId, false);
   };
   document.getElementById('btn-caps-todos-vistos').addEventListener('click', () => marcarTodos(true));
