@@ -93,7 +93,7 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
 }
 .hero-centrado { text-align: center; }
 .hero h1 { margin: .45rem 0 .35rem; font-size: 1.45rem; }
-.hero p { margin: 0 0 .75rem; color: var(--muted); font-size: .92rem; }
+.hero p { margin: 0 0 .75rem; color: var(--muted); font-size: .92rem; text-align: justify; }
 .hero-badge, .badge {
   display: inline-block;
   padding: .18rem .55rem;
@@ -199,6 +199,12 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
 .ficha-metricas { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
 .chip { padding: .28rem .6rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); font-size: .8rem; }
 
+#ficha-sinopsis {
+  text-align: justify;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .desglose-temps {
   display: flex;
   flex-wrap: wrap;
@@ -229,10 +235,11 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
   background: var(--panel);
   font-size: .86rem;
   color: var(--muted);
+  text-align: justify;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.sinopsis-temp-box p { margin: 0 0 .35rem; }
+.sinopsis-temp-box p { margin: 0 0 .35rem; text-align: justify; }
 .sinopsis-temp-box p:last-child { margin-bottom: 0; }
 .sinopsis-temp-box strong { color: var(--text); }
 
@@ -367,14 +374,14 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
   display: block;
   font-size: .9rem;
   line-height: 1.25;
+  text-decoration: none;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
 .cap-card.cap-visto .cap-titulo,
 .cap-card.visto strong {
-  text-decoration: line-through;
-  text-decoration-thickness: 1.5px;
+  text-decoration: none;
   color: #a7f3d0;
 }
 
@@ -383,7 +390,8 @@ main { max-width: 1120px; width: 100%; margin: 0 auto; padding: .9rem 1rem; min-
   margin: .22rem 0 0;
   color: var(--muted);
   font-size: .78rem;
-  line-height: 1.3;
+  line-height: 1.35;
+  text-align: justify;
   overflow-wrap: anywhere;
   word-break: break-word;
   white-space: normal;
