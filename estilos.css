@@ -193,3 +193,29 @@ input, select, textarea { width: 100%; padding: .5rem .65rem; border-radius: 10p
   .hero h1 { font-size: 1.2rem; }
   .carrusel-seccion h2 { font-size: 1rem; }
 }
+
+/* Rediseño */
+body { background: radial-gradient(90rem 40rem at 50% -10rem, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%) fixed, var(--bg); }
+.bg-orb { display: none; }
+.hero { position: relative; isolation: isolate; overflow: hidden; min-height: 260px; display: flex; align-items: flex-end; text-align: left; border-radius: 24px; color: #fff; background: #151728; }
+.hero::before { content: ""; position: absolute; inset: -20px; z-index: -2; background: var(--fondo) center 25% / cover; filter: blur(6px); }
+.hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(5,6,15,.95), rgba(5,6,15,.35)); }
+.hero h1 { font-size: clamp(1.7rem, 6vw, 2.8rem); line-height: 1.05; }
+.hero p { color: rgba(255,255,255,.82); max-width: 60ch; }
+.carrusel { scroll-snap-type: x mandatory; scrollbar-width: none; }
+.carrusel > * { scroll-snap-align: start; }
+.carrusel > .vacio-msg { grid-column: span 3; }
+.card-medio { position: relative; border-radius: 16px; transition: transform .18s, border-color .18s; }
+.card-medio:hover, .card-medio:focus-visible { transform: translateY(-4px); border-color: var(--accent); }
+.card-medio:active { transform: scale(.97); }
+.card-poster { position: relative; }
+.card-progreso { position: absolute; left: 0; bottom: 0; height: 5px; width: var(--p); background: var(--accent); }
+.card-mas { position: absolute; top: .45rem; right: .45rem; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-weight: 800; cursor: pointer; }
+.btn-pri, .btn-sec, .btn-peligro { min-height: 40px; transition: transform .1s, filter .15s; }
+button:hover { filter: brightness(1.12); }
+button:active { transform: scale(.95); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aviso { position: fixed; left: 50%; bottom: 5rem; transform: translateX(-50%); z-index: 60; width: max-content; max-width: 92vw; display: flex; gap: .8rem; align-items: center; padding: .7rem 1rem; border-radius: 14px; background: #f5f7ff; color: #0f172a; }
+.aviso button { border: 0; background: none; color: #0f172a; font-weight: 800; text-decoration: underline; cursor: pointer; }
+.lista-compacta .card-medio { display: grid; grid-template-columns: 64px 1fr; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
