@@ -5,15 +5,15 @@
   <link rel="manifest" href="./manifest.json">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mi Catálogo Audiovisual</title>
-  <link rel="stylesheet" href="estilos.css?v=5">
+  <title>Netbrix</title>
+  <link rel="stylesheet" href="estilos.css?v=6">
 </head>
 <body data-tema="aurora" data-acento="coral">
   <div class="bg-orb orb-1" aria-hidden="true"></div>
   <div class="bg-orb orb-2" aria-hidden="true"></div>
 
   <header class="topbar">
-    <div class="logo" id="app-logo">MI<span>CATÁLOGO</span></div>
+    <div class="logo" id="app-logo">Netbrix</div>
 
     <nav class="desktop-nav" aria-label="Secciones principales">
       <button data-vista="inicio" class="activo">Inicio</button>
@@ -29,7 +29,6 @@
   </header>
 
   <main>
-    <!-- INICIO CENTRADO -->
     <section id="vista-inicio" class="vista">
       <section id="hero" class="hero hero-centrado">
         <div class="hero-content">
@@ -58,7 +57,6 @@
       </section>
     </section>
 
-    <!-- MI LISTA -->
     <section id="vista-lista" class="vista" hidden>
       <div class="vista-header">
         <h2 id="titulo-lista">Mi lista</h2>
@@ -99,7 +97,6 @@
       <div id="contenedor-lista" class="grid-resultados"></div>
     </section>
 
-    <!-- FRANQUICIAS -->
     <section id="vista-franquicias" class="vista" hidden>
       <div class="vista-header">
         <h2>Franquicias y sagas</h2>
@@ -108,7 +105,6 @@
       <div id="lista-franquicias" class="grid-resultados grid-franquicias"></div>
     </section>
 
-    <!-- FICHA DEDICADA -->
     <section id="vista-ficha" class="vista" hidden>
       <div class="ficha-topbar">
         <button id="btn-volver-ficha" class="btn-sec">← Volver</button>
@@ -178,7 +174,6 @@
       </section>
     </section>
 
-    <!-- AJUSTES -->
     <section id="vista-ajustes" class="vista" hidden>
       <div class="vista-header">
         <h2>Ajustes y personalización</h2>
@@ -187,7 +182,7 @@
         <div class="panel-ajuste">
           <h3>Apariencia</h3>
           <label>Título de la app
-            <input type="text" id="cfg-titulo-app" placeholder="Mi Catálogo">
+            <input type="text" id="cfg-titulo-app" placeholder="Netbrix">
           </label>
           <label>Tema
             <select id="cfg-tema">
@@ -232,7 +227,6 @@
     </section>
   </main>
 
-  <!-- Modal Medio -->
   <div id="modal-form" class="modal-backdrop" hidden>
     <div class="modal-caja">
       <div class="modal-header">
@@ -302,7 +296,6 @@
     </div>
   </div>
 
-  <!-- Modal Franquicia -->
   <div id="modal-franquicia" class="modal-backdrop" hidden>
     <div class="modal-caja">
       <div class="modal-header">
@@ -325,7 +318,6 @@
     </div>
   </div>
 
-  <!-- Modal Capítulo / Episodio -->
   <div id="modal-capitulo" class="modal-backdrop" hidden>
     <div class="modal-caja">
       <div class="modal-header">
@@ -348,7 +340,6 @@
     </div>
   </div>
 
-  <!-- Modal Ruleta Real -->
   <div id="modal-ruleta" class="modal-backdrop" hidden>
     <div class="modal-caja ruleta-caja">
       <div class="modal-header">
@@ -397,7 +388,7 @@
     <button data-vista="ajustes">Ajustes</button>
   </nav>
 
-  <script src="db.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="db.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
