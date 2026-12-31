@@ -10,8 +10,10 @@ const defaultCfg = {
 let cfg = { ...defaultCfg };
 let mediosCache = [];
 let franquiciasCache = [];
-let vistaAnterior = 'inicio';
+let vistaActual = 'inicio';
+let historialVistas = ['inicio'];
 let medioActualId = null;
+let franquiciaFiltroId = null;
 let modoLista = 'posters';
 let ruletaAngulo = 0;
 let ruletaCandidatos = [];
@@ -39,6 +41,24 @@ function uid() {
   return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2);
 }
 
+function escapeHtml(s = '') {
+  return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+function sanitizeUrl(url = '') {
+  const limpio = String(url).trim();
+  if (!limpio) return '';
+  if (limpio.startsWith('data:image/')) return limpio;
+  if (limpio.startsWith('./') || limpio.startsWith('/') || !limpio.includes(':')) return limpio;
+  try {
+    const parsed = new URL(limpio);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 function cargarCfg() {
   try {
     cfg = { ...defaultCfg, ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}') };
@@ -51,19 +71,17 @@ function cargarCfg() {
 function aplicarCfgUI() {
   document.body.dataset.tema = cfg.tema;
   document.body.dataset.acento = cfg.acento;
-  document.title = cfg.tituloApp || 'Mi Catálogo Audiovisual';
+  const titulo = (cfg.tituloApp || 'MI CATÁLOGO').trim() || 'MI CATÁLOGO';
+  document.title = titulo;
 
   const logo = document.getElementById('app-logo');
   if (logo) {
-    const partes = (cfg.tituloApp || 'MI CATÁLOGO').trim().split(/\s+/);
-    const primera = partes.shift() || 'MI';
-    const resto = partes.join(' ') || 'CATÁLOGO';
-    logo.innerHTML = `${escapeHtml(primera)}<span>${escapeHtml(resto)}</span>`;
+    logo.textContent = titulo;
   }
 
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
-  setVal('cfg-titulo-app', cfg.tituloApp);
+  setVal('cfg-titulo-app', titulo);
   setVal('cfg-tema', cfg.tema);
   setVal('cfg-acento', cfg.acento);
   setChk('cfg-mostrar-tipo', cfg.mostrarTipo);
@@ -73,10 +91,6 @@ function aplicarCfgUI() {
   const fEstado = document.getElementById('filtro-estado');
   if (fTipo) fTipo.hidden = !cfg.mostrarTipo;
   if (fEstado) fEstado.hidden = !cfg.mostrarEstado;
-}
-
-function escapeHtml(s = '') {
-  return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
 async function comprimirImagen(file, maxSize = 600, calidad = 0.78) {
@@ -108,37 +122,51 @@ async function refrescarCaches() {
   ]);
 }
 
-function cambiarVista(nombre, guardarAnterior = true) {
-  const actual = document.querySelector('.vista:not([hidden])');
-  if (guardarAnterior && actual && actual.id.replace('vista-', '') !== nombre) {
-    vistaAnterior = actual.id.replace('vista-', '');
+function cambiarVista(nombre, pushHash = true) {
+  if (nombre !== 'lista') {
+    franquiciaFiltroId = null;
   }
-  document.querySelectorAll('.vista').forEach(v => v.hidden = true);
+  vistaActual = nombre;
+  document.querySelectorAll('.vista').forEach((v) => { v.hidden = true; });
   const destino = document.getElementById(`vista-${nombre}`);
   if (destino) destino.hidden = false;
 
-  document.querySelectorAll('header nav button, .bottom-nav button').forEach(btn => {
+  document.querySelectorAll('header nav button, .bottom-nav button').forEach((btn) => {
     btn.classList.toggle('activo', btn.dataset.vista === nombre);
   });
+
+  if (pushHash) {
+    const targetHash = nombre === 'ficha' && medioActualId ? `#ficha-${medioActualId}` : `#${nombre}`;
+    if (window.location.hash !== targetHash) {
+      history.pushState({ vista: nombre, medioId: medioActualId }, '', targetHash);
+    }
+    historialVistas.push(nombre);
+  }
 
   if (nombre === 'inicio') renderInicio();
   if (nombre === 'lista') renderLista();
   if (nombre === 'franquicias') renderFranquicias();
 }
 
+function renderPoster(url, titulo) {
+  const safe = sanitizeUrl(url);
+  if (safe) {
+    return `<img src="${escapeHtml(safe)}" alt="${escapeHtml(titulo)}" loading="lazy">`;
+  }
+  return `<div class="poster-vacio">${escapeHtml(titulo.slice(0, 2).toUpperCase())}</div>`;
+}
+
 function crearTarjetaMedio(m) {
   const card = document.createElement('article');
   card.className = 'card-medio';
   card.dataset.id = m.id;
-  const fr = franquiciasCache.find(f => f.id === m.franquicia_id);
+  const fr = franquiciasCache.find((f) => f.id === m.franquicia_id);
   card.innerHTML = `
-    <div class="card-poster">
-      ${m.portada ? `<img src="${m.portada}" alt="${escapeHtml(m.titulo)}" loading="lazy">` : `<div class="poster-vacio">${escapeHtml(m.titulo.slice(0, 2).toUpperCase())}</div>`}
-    </div>
+    <div class="card-poster">${renderPoster(m.portada, m.titulo)}</div>
     <div class="card-body">
       <span class="badge">${LABELS_TIPO[m.tipo] || m.tipo}</span>
       <h3>${escapeHtml(m.titulo)}</h3>
-      <small>${fr ? escapeHtml(fr.nombre) : 'Sin franquicia'} · ${LABELS_ESTADO[m.estado] || m.estado}</small>
+      <small>${fr ? escapeHtml(fr.nombre) : 'Independiente'} · ${LABELS_ESTADO[m.estado] || m.estado}</small>
     </div>
   `;
   card.addEventListener('click', () => abrirFicha(m.id));
@@ -146,8 +174,8 @@ function crearTarjetaMedio(m) {
 }
 
 function renderInicio() {
-  const enCurso = mediosCache.filter(m => m.estado === 'en_curso');
-  const pendientes = mediosCache.filter(m => m.estado === 'pendiente');
+  const enCurso = mediosCache.filter((m) => m.estado === 'en_curso');
+  const pendientes = mediosCache.filter((m) => m.estado === 'pendiente');
   const heroDestacado = enCurso[0] || pendientes[0] || mediosCache[0];
 
   const heroTipo = document.getElementById('hero-tipo');
@@ -177,7 +205,7 @@ function renderInicio() {
       el.innerHTML = '<p class="vacio-msg">Nada por aquí todavía.</p>';
       return;
     }
-    items.slice(0, 10).forEach(m => el.appendChild(crearTarjetaMedio(m)));
+    items.slice(0, 10).forEach((m) => el.appendChild(crearTarjetaMedio(m)));
   };
 
   fillCarrusel('carrusel-en-curso', enCurso);
@@ -189,27 +217,28 @@ function renderInicio() {
     if (!franquiciasCache.length) {
       cFr.innerHTML = '<p class="vacio-msg">Crea una franquicia para agrupar tus sagas.</p>';
     } else {
-      franquiciasCache.slice(0, 8).forEach(fr => {
+      franquiciasCache.slice(0, 8).forEach((fr) => {
         const card = document.createElement('article');
         card.className = 'card-medio card-franquicia';
         card.innerHTML = `
-          <div class="card-poster">
-            ${fr.portada ? `<img src="${fr.portada}" alt="${escapeHtml(fr.nombre)}" loading="lazy">` : `<div class="poster-vacio">${escapeHtml(fr.nombre.slice(0, 2).toUpperCase())}</div>`}
-          </div>
+          <div class="card-poster">${renderPoster(fr.portada, fr.nombre)}</div>
           <div class="card-body">
             <span class="badge">Franquicia</span>
             <h3>${escapeHtml(fr.nombre)}</h3>
           </div>
         `;
-        card.addEventListener('click', () => {
-          cambiarVista('lista');
-          const bus = document.getElementById('buscador');
-          if (bus) { bus.value = fr.nombre; renderLista(); }
-        });
+        card.addEventListener('click', () => abrirFranquiciaEnLista(fr.id));
         cFr.appendChild(card);
       });
     }
   }
+}
+
+function abrirFranquiciaEnLista(franquiciaId) {
+  franquiciaFiltroId = franquiciaId;
+  const bus = document.getElementById('buscador');
+  if (bus) bus.value = '';
+  cambiarVista('lista');
 }
 
 function renderLista() {
@@ -220,8 +249,18 @@ function renderLista() {
   const estado = document.getElementById('filtro-estado')?.value || '';
   const orden = document.getElementById('orden-lista')?.value || 'reciente';
 
-  let lista = mediosCache.filter(m => {
-    const fr = franquiciasCache.find(f => f.id === m.franquicia_id);
+  const frActiva = franquiciaFiltroId ? franquiciasCache.find((f) => f.id === franquiciaFiltroId) : null;
+  const tituloLista = document.getElementById('titulo-lista');
+  const btnEditarFr = document.getElementById('btn-editar-franquicia-filtro');
+  if (tituloLista) tituloLista.textContent = frActiva ? `Franquicia: ${frActiva.nombre}` : 'Mi lista';
+  if (btnEditarFr) {
+    btnEditarFr.hidden = !frActiva;
+    btnEditarFr.onclick = () => frActiva && abrirModalFranquicia(frActiva);
+  }
+
+  let lista = mediosCache.filter((m) => {
+    if (franquiciaFiltroId && m.franquicia_id !== franquiciaFiltroId) return false;
+    const fr = franquiciasCache.find((f) => f.id === m.franquicia_id);
     const matchQ = !q ||
       m.titulo.toLowerCase().includes(q) ||
       (m.sinopsis || '').toLowerCase().includes(q) ||
@@ -239,7 +278,7 @@ function renderLista() {
     cont.innerHTML = '<p class="vacio-msg">No hay títulos que coincidan con el filtro.</p>';
     return;
   }
-  lista.forEach(m => cont.appendChild(crearTarjetaMedio(m)));
+  lista.forEach((m) => cont.appendChild(crearTarjetaMedio(m)));
 }
 
 function renderFranquicias() {
@@ -250,21 +289,19 @@ function renderFranquicias() {
     cont.innerHTML = '<p class="vacio-msg">Aún no tienes franquicias creadas.</p>';
     return;
   }
-  franquiciasCache.forEach(fr => {
-    const hijos = mediosCache.filter(m => m.franquicia_id === fr.id);
+  franquiciasCache.forEach((fr) => {
+    const hijos = mediosCache.filter((m) => m.franquicia_id === fr.id);
     const card = document.createElement('article');
     card.className = 'card-medio card-franquicia';
     card.innerHTML = `
-      <div class="card-poster">
-        ${fr.portada ? `<img src="${fr.portada}" alt="${escapeHtml(fr.nombre)}" loading="lazy">` : `<div class="poster-vacio">${escapeHtml(fr.nombre.slice(0, 2).toUpperCase())}</div>`}
-      </div>
+      <div class="card-poster">${renderPoster(fr.portada, fr.nombre)}</div>
       <div class="card-body">
         <span class="badge">${hijos.length} título(s)</span>
         <h3>${escapeHtml(fr.nombre)}</h3>
-        <small>${escapeHtml(fr.descripcion || 'Sin descripción')}</small>
+        <small>${escapeHtml(fr.descripcion || 'Ver títulos · Toca para abrir')}</small>
       </div>
     `;
-    card.addEventListener('click', () => abrirModalFranquicia(fr));
+    card.addEventListener('click', () => abrirFranquiciaEnLista(fr.id));
     cont.appendChild(card);
   });
 }
@@ -278,27 +315,37 @@ async function registrarHistorial(medioId, texto) {
   });
 }
 
+async function sincronizarProgresoDesdeCapitulos(medioId) {
+  const medio = await dbGet('medios', medioId);
+  if (!medio) return;
+  const caps = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioId);
+  const vistos = caps.filter((c) => c.visto);
+  const maxEp = vistos.reduce((max, c) => Math.max(max, Number(c.numero) || 0), 0);
+  medio.episodio_actual = maxEp;
+  medio.actualizado_en = Date.now();
+  await dbPut('medios', medio);
+  await refrescarCaches();
+}
+
 async function abrirFicha(id) {
   const m = await dbGet('medios', id);
   if (!m) return;
   medioActualId = m.id;
 
-  const fr = franquiciasCache.find(f => f.id === m.franquicia_id);
+  const fr = franquiciasCache.find((f) => f.id === m.franquicia_id);
   document.getElementById('ficha-tipo').textContent = LABELS_TIPO[m.tipo] || m.tipo;
   document.getElementById('ficha-titulo').textContent = m.titulo;
   document.getElementById('ficha-franquicia-txt').textContent = `Franquicia / Saga: ${fr ? fr.nombre : 'Independiente'}`;
   document.getElementById('ficha-sinopsis').textContent = m.sinopsis || 'Sin sinopsis.';
   document.getElementById('ficha-estado-select').value = m.estado;
 
-  const poster = document.getElementById('ficha-poster');
-  poster.innerHTML = m.portada
-    ? `<img src="${m.portada}" alt="${escapeHtml(m.titulo)}">`
-    : `<div class="poster-vacio">${escapeHtml(m.titulo.slice(0, 2).toUpperCase())}</div>`;
+  document.getElementById('ficha-poster').innerHTML = renderPoster(m.portada, m.titulo);
 
   const metricas = document.getElementById('ficha-metricas');
   const chips = [];
   if (['serie', 'anime', 'documental', 'otro'].includes(m.tipo)) {
-    chips.push(`Saga/Temp: ${m.temporada_actual || 1}`);
+    const temp = Number.isFinite(Number(m.temporada_actual)) ? Number(m.temporada_actual) : 1;
+    chips.push(`Saga/Temp: ${temp}`);
     chips.push(`Ep actual: ${m.episodio_actual || 0}`);
     if (m.episodios_totales) chips.push(`Total eps: ${m.episodios_totales}`);
   } else if (m.tipo === 'manga') {
@@ -313,7 +360,7 @@ async function abrirFicha(id) {
     if (m.duracion_min) chips.push(`Duración: ${m.duracion_min} min`);
     if (m.director) chips.push(`Director: ${m.director}`);
   }
-  metricas.innerHTML = chips.map(c => `<span class="chip">${escapeHtml(c)}</span>`).join('');
+  metricas.innerHTML = chips.map((c) => `<span class="chip">${escapeHtml(c)}</span>`).join('');
 
   const esEpisodico = ['serie', 'anime', 'documental', 'otro'].includes(m.tipo);
   document.getElementById('seccion-capitulos').hidden = !esEpisodico;
@@ -324,10 +371,10 @@ async function abrirFicha(id) {
 }
 
 async function renderizarCapitulos(medioId) {
-  const todos = (await dbGetAll('capitulos_detalle')).filter(c => c.medio_id === medioId);
-  todos.sort((a, b) => (a.temporada - b.temporada) || (a.numero - b.numero));
+  const todos = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioId);
+  todos.sort((a, b) => (Number(a.temporada) - Number(b.temporada)) || (Number(a.numero) - Number(b.numero)));
 
-  const vistosCount = todos.filter(c => c.visto).length;
+  const vistosCount = todos.filter((c) => c.visto).length;
   const totalCount = todos.length;
   document.getElementById('ficha-capitulos-resumen').textContent = `${vistosCount} / ${totalCount} vistos`;
 
@@ -341,7 +388,7 @@ async function renderizarCapitulos(medioId) {
   }
 
   const filtro = document.getElementById('filtro-caps-visto')?.value || 'todos';
-  const filtrados = todos.filter(c => {
+  const filtrados = todos.filter((c) => {
     if (filtro === 'vistos') return c.visto;
     if (filtro === 'pendientes') return !c.visto;
     return true;
@@ -354,14 +401,15 @@ async function renderizarCapitulos(medioId) {
     return;
   }
 
-  filtrados.forEach(cap => {
+  filtrados.forEach((cap) => {
+    const temp = Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
     const item = document.createElement('div');
     item.className = `cap-card ${cap.visto ? 'visto' : ''}`;
     item.innerHTML = `
       <div class="cap-main">
         <input type="checkbox" ${cap.visto ? 'checked' : ''} aria-label="Marcar capítulo">
         <div>
-          <strong>S${cap.temporada || 1} · #${cap.numero} — ${escapeHtml(cap.nombre)}</strong>
+          <strong>S${temp} · #${cap.numero} — ${escapeHtml(cap.nombre)}</strong>
           ${cap.notas ? `<p>${escapeHtml(cap.notas)}</p>` : ''}
         </div>
       </div>
@@ -370,7 +418,8 @@ async function renderizarCapitulos(medioId) {
     item.querySelector('input[type="checkbox"]').addEventListener('change', async (e) => {
       cap.visto = e.target.checked;
       await dbPut('capitulos_detalle', cap);
-      await registrarHistorial(medioId, `${cap.visto ? 'Vio' : 'Desmarcó'} S${cap.temporada || 1} #${cap.numero}`);
+      await registrarHistorial(medioId, `${cap.visto ? 'Vio' : 'Desmarcó'} S${temp} #${cap.numero}`);
+      await sincronizarProgresoDesdeCapitulos(medioId);
       await renderizarCapitulos(medioId);
       await renderizarHistorial(medioId);
     });
@@ -381,13 +430,13 @@ async function renderizarCapitulos(medioId) {
 
 async function renderizarHistorial(medioId) {
   const items = (await dbGetAll('historial_progreso'))
-    .filter(h => h.medio_id === medioId)
+    .filter((h) => h.medio_id === medioId)
     .sort((a, b) => b.fecha - a.fecha)
     .slice(0, 12);
 
   const ul = document.getElementById('ficha-historial');
   ul.innerHTML = items.length
-    ? items.map(h => `<li><span>${escapeHtml(h.texto)}</span><small>${new Date(h.fecha).toLocaleString()}</small></li>`).join('')
+    ? items.map((h) => `<li><span>${escapeHtml(h.texto)}</span><small>${new Date(h.fecha).toLocaleString()}</small></li>`).join('')
     : '<li class="vacio-msg">Sin movimientos recientes.</li>';
 }
 
@@ -395,7 +444,7 @@ async function cargarSelectFranquicias(selectedId = '') {
   const sel = document.getElementById('f-franquicia');
   if (!sel) return;
   sel.innerHTML = '<option value="">Ninguna / Independiente</option>';
-  franquiciasCache.forEach(fr => {
+  franquiciasCache.forEach((fr) => {
     const opt = document.createElement('option');
     opt.value = fr.id;
     opt.textContent = fr.nombre;
@@ -414,6 +463,7 @@ function actualizarBloquesTipo(tipo) {
 
 async function abrirModalMedio(medio = null) {
   await cargarSelectFranquicias(medio?.franquicia_id || '');
+  const tempVal = medio && Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1;
   document.getElementById('modal-titulo').textContent = medio ? 'Editar registro' : 'Nuevo registro';
   document.getElementById('medio-id').value = medio?.id || '';
   document.getElementById('f-titulo').value = medio?.titulo || '';
@@ -422,7 +472,7 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('f-portada').value = medio?.portada || '';
   document.getElementById('f-portada-file').value = '';
   document.getElementById('f-sinopsis').value = medio?.sinopsis || '';
-  document.getElementById('f-temp-act').value = medio?.temporada_actual || 1;
+  document.getElementById('f-temp-act').value = tempVal;
   document.getElementById('f-ep-act').value = medio?.episodio_actual || 0;
   document.getElementById('f-ep-tot').value = medio?.episodios_totales || '';
   document.getElementById('f-tomo-act').value = medio?.tomo_actual || 0;
@@ -439,26 +489,31 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('modal-form').hidden = false;
 }
 
-async function generarCapitulosAutomaticos(medioId, temporada, totalEpisodios) {
-  const temp = Math.max(1, Number(temporada) || 1);
+async function generarCapitulosAutomaticos(medio, totalEpisodios) {
+  const temp = Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1;
   const total = Math.max(0, Number(totalEpisodios) || 0);
   if (!total) return;
 
-  if (total > 150) {
-    const ok = confirm(`Vas a generar hasta ${total} capítulos para la saga/temporada ${temp}. ¿Continuar?`);
+  const prevGenerado = Number(medio.autogenerado_hasta?.[temp] || 0);
+  const inicio = Math.max(1, prevGenerado + 1);
+  if (inicio > total) return;
+
+  const cantidad = total - inicio + 1;
+  if (cantidad > 150) {
+    const ok = confirm(`Vas a generar ${cantidad} capítulos para la saga/temporada ${temp}. ¿Continuar?`);
     if (!ok) return;
   }
 
   const existentes = (await dbGetAll('capitulos_detalle'))
-    .filter(c => c.medio_id === medioId && Number(c.temporada) === temp);
-  const nums = new Set(existentes.map(c => Number(c.numero)));
+    .filter((c) => c.medio_id === medio.id && Number(c.temporada) === temp);
+  const nums = new Set(existentes.map((c) => Number(c.numero)));
 
   let creados = 0;
-  for (let n = 1; n <= total; n++) {
+  for (let n = inicio; n <= total; n++) {
     if (!nums.has(n)) {
       await dbPut('capitulos_detalle', {
         id: uid(),
-        medio_id: medioId,
+        medio_id: medio.id,
         temporada: temp,
         numero: n,
         nombre: `Episodio ${n}`,
@@ -469,8 +524,12 @@ async function generarCapitulosAutomaticos(medioId, temporada, totalEpisodios) {
       creados++;
     }
   }
+
+  medio.autogenerado_hasta = { ...(medio.autogenerado_hasta || {}), [temp]: Math.max(prevGenerado, total) };
+  await dbPut('medios', medio);
+
   if (creados > 0) {
-    await registrarHistorial(medioId, `Generó ${creados} capítulo(s) en S${temp}`);
+    await registrarHistorial(medio.id, `Generó ${creados} capítulo(s) en S${temp}`);
   }
 }
 
@@ -486,9 +545,10 @@ function abrirModalFranquicia(fr = null) {
 }
 
 function abrirModalCapitulo(cap = null) {
+  const temp = cap && Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
   document.getElementById('modal-cap-titulo').textContent = cap ? 'Editar capítulo' : 'Agregar capítulo';
   document.getElementById('cap-id').value = cap?.id || '';
-  document.getElementById('cap-temp').value = cap?.temporada || 1;
+  document.getElementById('cap-temp').value = temp;
   document.getElementById('cap-num').value = cap?.numero || 1;
   document.getElementById('cap-nombre').value = cap?.nombre || '';
   document.getElementById('cap-fecha').value = cap?.fecha || '';
@@ -539,7 +599,7 @@ function dibujarRuleta() {
 function prepararRuleta() {
   const estado = document.getElementById('ruleta-estado').value;
   const tipo = document.getElementById('ruleta-tipo').value;
-  ruletaCandidatos = mediosCache.filter(m => (!estado || m.estado === estado) && (!tipo || m.tipo === tipo));
+  ruletaCandidatos = mediosCache.filter((m) => (!estado || m.estado === estado) && (!tipo || m.tipo === tipo));
   document.getElementById('btn-ruleta-abrir').hidden = true;
   document.getElementById('ruleta-resultado').textContent = ruletaCandidatos.length
     ? `${ruletaCandidatos.length} opción(es) lista(s). Toca "Girar".`
@@ -548,16 +608,26 @@ function prepararRuleta() {
 }
 
 function wireEventos() {
-  document.querySelectorAll('header nav button, .bottom-nav button').forEach(btn => {
+  document.querySelectorAll('header nav button, .bottom-nav button').forEach((btn) => {
     btn.addEventListener('click', () => cambiarVista(btn.dataset.vista));
   });
 
-  document.getElementById('btn-nuevo').addEventListener('click', () => {
-    abrirModalMedio();
+  window.addEventListener('popstate', (e) => {
+    const state = e.state;
+    if (state?.vista === 'ficha' && state.medioId) {
+      abrirFicha(state.medioId);
+    } else if (state?.vista) {
+      cambiarVista(state.vista, false);
+    } else {
+      const h = (window.location.hash || '#inicio').replace('#', '');
+      if (h.startsWith('ficha-')) abrirFicha(h.replace('ficha-', ''));
+      else cambiarVista(['inicio', 'lista', 'franquicias', 'ajustes'].includes(h) ? h : 'inicio', false);
+    }
   });
 
-  document.getElementById('f-tipo').addEventListener('change', e => actualizarBloquesTipo(e.target.value));
-  document.getElementById('btn-cerrar-modal').addEventListener('click', () => document.getElementById('modal-form').hidden = true);
+  document.getElementById('btn-nuevo').addEventListener('click', () => abrirModalMedio());
+  document.getElementById('f-tipo').addEventListener('change', (e) => actualizarBloquesTipo(e.target.value));
+  document.getElementById('btn-cerrar-modal').addEventListener('click', () => { document.getElementById('modal-form').hidden = true; });
 
   document.getElementById('f-portada-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -569,7 +639,8 @@ function wireEventos() {
     const idExistente = document.getElementById('medio-id').value;
     const anterior = idExistente ? await dbGet('medios', idExistente) : null;
     const tipo = document.getElementById('f-tipo').value;
-    const tempAct = Number(document.getElementById('f-temp-act').value) || 1;
+    const tempRaw = Number(document.getElementById('f-temp-act').value);
+    const tempAct = Number.isFinite(tempRaw) && tempRaw >= 0 ? tempRaw : 1;
     const epTot = Number(document.getElementById('f-ep-tot').value) || 0;
 
     const medio = {
@@ -578,11 +649,12 @@ function wireEventos() {
       tipo,
       estado: document.getElementById('f-estado').value,
       franquicia_id: document.getElementById('f-franquicia').value || null,
-      portada: document.getElementById('f-portada').value.trim(),
+      portada: sanitizeUrl(document.getElementById('f-portada').value),
       sinopsis: document.getElementById('f-sinopsis').value.trim(),
       temporada_actual: tempAct,
       episodio_actual: Number(document.getElementById('f-ep-act').value) || 0,
       episodios_totales: epTot,
+      autogenerado_hasta: anterior?.autogenerado_hasta || {},
       tomo_actual: Number(document.getElementById('f-tomo-act').value) || 0,
       capitulo_actual: Number(document.getElementById('f-cap-act').value) || 0,
       capitulos_totales: Number(document.getElementById('f-cap-tot').value) || 0,
@@ -599,7 +671,7 @@ function wireEventos() {
     await dbPut('medios', medio);
     await registrarHistorial(medio.id, anterior ? 'Editó los detalles' : 'Agregó el registro');
     if (['serie', 'anime', 'documental', 'otro'].includes(tipo) && epTot > 0) {
-      await generarCapitulosAutomaticos(medio.id, tempAct, epTot);
+      await generarCapitulosAutomaticos(medio, epTot);
     }
 
     document.getElementById('modal-form').hidden = true;
@@ -611,7 +683,7 @@ function wireEventos() {
 
   // Franquicias
   document.getElementById('btn-nueva-franquicia').addEventListener('click', () => abrirModalFranquicia());
-  document.getElementById('btn-cerrar-franquicia').addEventListener('click', () => document.getElementById('modal-franquicia').hidden = true);
+  document.getElementById('btn-cerrar-franquicia').addEventListener('click', () => { document.getElementById('modal-franquicia').hidden = true; });
   document.getElementById('fr-portada-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (file) document.getElementById('fr-portada').value = await comprimirImagen(file);
@@ -623,12 +695,13 @@ function wireEventos() {
     await dbPut('franquicias', {
       id,
       nombre: document.getElementById('fr-nombre').value.trim(),
-      portada: document.getElementById('fr-portada').value.trim(),
+      portada: sanitizeUrl(document.getElementById('fr-portada').value),
       descripcion: document.getElementById('fr-descripcion').value.trim()
     });
     document.getElementById('modal-franquicia').hidden = true;
     await refrescarCaches();
     renderFranquicias();
+    renderLista();
     renderInicio();
   });
 
@@ -642,16 +715,22 @@ function wireEventos() {
   });
 
   // Ficha
-  document.getElementById('btn-volver-ficha').addEventListener('click', () => cambiarVista(vistaAnterior, false));
+  document.getElementById('btn-volver-ficha').addEventListener('click', () => {
+    if (window.history.length > 1) window.history.back();
+    else cambiarVista('inicio', false);
+  });
   document.getElementById('btn-ficha-editar').addEventListener('click', async () => {
     if (medioActualId) abrirModalMedio(await dbGet('medios', medioActualId));
   });
   document.getElementById('btn-ficha-eliminar').addEventListener('click', async () => {
-    if (!medioActualId || !confirm('¿Eliminar este registro?')) return;
-    await dbDelete('medios', medioActualId);
+    if (!medioActualId || !confirm('¿Eliminar este registro, sus capítulos y su historial?')) return;
+    const id = medioActualId;
+    await dbDeleteByMedioId('capitulos_detalle', id);
+    await dbDeleteByMedioId('historial_progreso', id);
+    await dbDelete('medios', id);
     medioActualId = null;
     await refrescarCaches();
-    cambiarVista('lista', false);
+    cambiarVista('lista');
   });
   document.getElementById('ficha-estado-select').addEventListener('change', async (e) => {
     if (!medioActualId) return;
@@ -670,15 +749,16 @@ function wireEventos() {
     if (medioActualId) renderizarCapitulos(medioActualId);
   });
   document.getElementById('btn-nuevo-capitulo').addEventListener('click', () => abrirModalCapitulo());
-  document.getElementById('btn-cerrar-cap').addEventListener('click', () => document.getElementById('modal-capitulo').hidden = true);
+  document.getElementById('btn-cerrar-cap').addEventListener('click', () => { document.getElementById('modal-capitulo').hidden = true; });
 
   document.getElementById('form-capitulo').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!medioActualId) return;
+    const tempRaw = Number(document.getElementById('cap-temp').value);
     const cap = {
       id: document.getElementById('cap-id').value || uid(),
       medio_id: medioActualId,
-      temporada: Number(document.getElementById('cap-temp').value) || 1,
+      temporada: Number.isFinite(tempRaw) && tempRaw >= 0 ? tempRaw : 1,
       numero: Number(document.getElementById('cap-num').value) || 1,
       nombre: document.getElementById('cap-nombre').value.trim(),
       fecha: document.getElementById('cap-fecha').value,
@@ -687,6 +767,7 @@ function wireEventos() {
     };
     await dbPut('capitulos_detalle', cap);
     document.getElementById('modal-capitulo').hidden = true;
+    await sincronizarProgresoDesdeCapitulos(medioActualId);
     await renderizarCapitulos(medioActualId);
   });
 
@@ -695,17 +776,19 @@ function wireEventos() {
     if (!id || !medioActualId) return;
     await dbDelete('capitulos_detalle', id);
     document.getElementById('modal-capitulo').hidden = true;
+    await sincronizarProgresoDesdeCapitulos(medioActualId);
     await renderizarCapitulos(medioActualId);
   });
 
   const marcarTodos = async (visto) => {
     if (!medioActualId) return;
-    const caps = (await dbGetAll('capitulos_detalle')).filter(c => c.medio_id === medioActualId);
+    const caps = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioActualId);
     for (const c of caps) {
       c.visto = visto;
       await dbPut('capitulos_detalle', c);
     }
     await registrarHistorial(medioActualId, visto ? 'Marcó todos los capítulos como vistos' : 'Marcó todos los capítulos como no vistos');
+    await sincronizarProgresoDesdeCapitulos(medioActualId);
     await renderizarCapitulos(medioActualId);
     await renderizarHistorial(medioActualId);
   };
@@ -713,7 +796,7 @@ function wireEventos() {
   document.getElementById('btn-caps-todos-no-vistos').addEventListener('click', () => marcarTodos(false));
 
   // Lista y filtros
-  ['buscador', 'filtro-tipo', 'filtro-estado', 'orden-lista'].forEach(id => {
+  ['buscador', 'filtro-tipo', 'filtro-estado', 'orden-lista'].forEach((id) => {
     document.getElementById(id)?.addEventListener('input', renderLista);
     document.getElementById(id)?.addEventListener('change', renderLista);
   });
@@ -725,13 +808,14 @@ function wireEventos() {
 
   // Ajustes
   document.getElementById('btn-guardar-ajustes').addEventListener('click', () => {
-    cfg.tituloApp = document.getElementById('cfg-titulo-app').value.trim() || 'MI CATÁLOGO';
+    const inputTitulo = document.getElementById('cfg-titulo-app').value.trim();
+    cfg.tituloApp = inputTitulo || 'MI CATÁLOGO';
     cfg.tema = document.getElementById('cfg-tema').value;
     cfg.acento = document.getElementById('cfg-acento').value;
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
     aplicarCfgUI();
   });
-  ['cfg-mostrar-tipo', 'cfg-mostrar-estado'].forEach(id => {
+  ['cfg-mostrar-tipo', 'cfg-mostrar-estado'].forEach((id) => {
     document.getElementById(id).addEventListener('change', () => {
       cfg.mostrarTipo = document.getElementById('cfg-mostrar-tipo').checked;
       cfg.mostrarEstado = document.getElementById('cfg-mostrar-estado').checked;
@@ -759,21 +843,41 @@ function wireEventos() {
   });
 
   document.getElementById('input-importar').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
-    const data = JSON.parse(await file.text());
-    for (const f of data.franquicias || []) await dbPut('franquicias', f);
-    for (const m of data.medios || []) await dbPut('medios', m);
-    for (const c of data.capitulos_detalle || []) await dbPut('capitulos_detalle', c);
-    for (const h of data.historial_progreso || []) await dbPut('historial_progreso', h);
-    if (data.cfg) {
-      cfg = { ...defaultCfg, ...data.cfg };
-      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-      aplicarCfgUI();
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || typeof data !== 'object' || (!Array.isArray(data.medios) && !Array.isArray(data.franquicias))) {
+        throw new Error('Formato inválido');
+      }
+      for (const f of data.franquicias || []) {
+        if (f?.id) await dbPut('franquicias', { ...f, portada: sanitizeUrl(f.portada) });
+      }
+      for (const m of data.medios || []) {
+        if (m?.id) await dbPut('medios', { ...m, portada: sanitizeUrl(m.portada) });
+      }
+      for (const c of data.capitulos_detalle || []) {
+        if (c?.id) await dbPut('capitulos_detalle', c);
+      }
+      for (const h of data.historial_progreso || []) {
+        if (h?.id) await dbPut('historial_progreso', h);
+      }
+      if (data.cfg && typeof data.cfg === 'object') {
+        cfg = { ...defaultCfg, ...data.cfg };
+        localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+        aplicarCfgUI();
+      }
+      await refrescarCaches();
+      renderInicio();
+      renderLista();
+      renderFranquicias();
+      alert('Respaldo importado correctamente.');
+    } catch {
+      alert('El archivo .json está dañado o no tiene un formato válido.');
+    } finally {
+      input.value = '';
     }
-    await refrescarCaches();
-    renderInicio();
-    alert('Respaldo importado.');
   });
 
   // Ruleta
@@ -781,8 +885,8 @@ function wireEventos() {
     document.getElementById('modal-ruleta').hidden = false;
     prepararRuleta();
   });
-  document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => document.getElementById('modal-ruleta').hidden = true);
-  ['ruleta-estado', 'ruleta-tipo'].forEach(id => document.getElementById(id).addEventListener('change', prepararRuleta));
+  document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => { document.getElementById('modal-ruleta').hidden = true; });
+  ['ruleta-estado', 'ruleta-tipo'].forEach((id) => document.getElementById(id).addEventListener('change', prepararRuleta));
   document.getElementById('btn-girar-ruleta').addEventListener('click', () => {
     if (!ruletaCandidatos.length) return;
     const extra = Math.PI * 8 + Math.random() * Math.PI * 2;
