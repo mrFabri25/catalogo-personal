@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Netbrix</title>
-  <link rel="stylesheet" href="estilos.css?v=6">
+  <link rel="stylesheet" href="estilos.css?v=7">
 </head>
 <body data-tema="aurora" data-acento="coral">
   <div class="bg-orb orb-1" aria-hidden="true"></div>
@@ -148,6 +148,7 @@
           </div>
 
           <div id="ficha-metricas" class="ficha-metricas"></div>
+          <div id="ficha-desglose-temps" class="desglose-temps" hidden></div>
         </div>
       </div>
 
@@ -271,7 +272,11 @@
         <div id="bloque-episodico" class="col-2 sub-grid">
           <label>Temporada / Saga actual (opcional) <input type="number" id="f-temp-act" min="0" value="1"></label>
           <label>Episodio actual (opcional) <input type="number" id="f-ep-act" min="0" value="0"></label>
-          <label>Total episodios (genera la lista) <input type="number" id="f-ep-tot" min="0" placeholder="Ej. 12"></label>
+          <label>Total episodios (solo temporada actual) <input type="number" id="f-ep-tot" min="0" placeholder="Ej. 12"></label>
+          <label class="col-2">Desglose por temporadas (genera T1..Tn)
+            <input type="text" id="f-desglose-temps" placeholder="Ej. T1:12, T2:24, T3:10">
+            <small class="ayuda-campo">Si pones T1:12, T2:24, T3:10 se crean los episodios de cada temporada.</small>
+          </label>
         </div>
         <div id="bloque-manga" class="col-2 sub-grid" hidden>
           <label>Tomo actual (opcional) <input type="number" id="f-tomo-act" min="0" value="0"></label>
@@ -388,7 +393,7 @@
     <button data-vista="ajustes">Ajustes</button>
   </nav>
 
-  <script src="db.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="db.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
