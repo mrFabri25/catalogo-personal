@@ -11,12 +11,14 @@ let cfg = { ...defaultCfg };
 let mediosCache = [];
 let franquiciasCache = [];
 let vistaActual = 'inicio';
+let vistaAnteriorFicha = 'inicio';
 let medioActualId = null;
 let franquiciaFiltroId = null;
 let modoLista = 'posters';
 let ruletaAngulo = 0;
 let ruletaCandidatos = [];
-let ignorarPopstate = false;
+let modalAbiertoActual = null;
+let pushModalEnHistorial = false;
 
 const LABELS_TIPO = {
   serie: 'Serie',
@@ -63,7 +65,12 @@ function sanitizeUrl(url = '') {
 
 function cargarCfg() {
   try {
-    cfg = { ...defaultCfg, ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}') };
+    const raw = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+    cfg = {
+      ...defaultCfg,
+      ...raw,
+      tituloApp: typeof raw.tituloApp === 'string' && raw.tituloApp.trim() ? raw.tituloApp : defaultCfg.tituloApp
+    };
   } catch {
     cfg = { ...defaultCfg };
   }
@@ -77,9 +84,7 @@ function aplicarCfgUI() {
   document.title = titulo;
 
   const logo = document.getElementById('app-logo');
-  if (logo) {
-    logo.textContent = titulo;
-  }
+  if (logo) logo.textContent = titulo;
 
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
@@ -95,30 +100,32 @@ function aplicarCfgUI() {
   if (fEstado) fEstado.hidden = !cfg.mostrarEstado;
 }
 
-function hayModalAbierto() {
-  return MODAL_IDS.some((id) => {
-    const el = document.getElementById(id);
-    return el && !el.hidden;
-  });
-}
-
-function cerrarModales() {
+function ocultarModalesDOM() {
   MODAL_IDS.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   });
+  modalAbiertoActual = null;
 }
 
-function abrirModalConHistorial(modalId) {
-  cerrarModales();
+function abrirModal(modalId) {
+  ocultarModalesDOM();
   const el = document.getElementById(modalId);
   if (el) el.hidden = false;
-  const hash = window.location.hash || `#${vistaActual}`;
-  history.pushState(
-    { vista: vistaActual, medioId: medioActualId, franquiciaFiltroId, modalId },
-    '',
-    hash
-  );
+  modalAbiertoActual = modalId;
+  if (!pushModalEnHistorial) {
+    history.pushState({ vista: vistaActual, medioId: medioActualId, franquiciaFiltroId, modal: true }, '', window.location.hash || `#${vistaActual}`);
+    pushModalEnHistorial = true;
+  }
+}
+
+function cerrarModalUI() {
+  const teniaPush = pushModalEnHistorial;
+  ocultarModalesDOM();
+  pushModalEnHistorial = false;
+  if (teniaPush) {
+    history.back();
+  }
 }
 
 async function comprimirImagen(file, maxSize = 600, calidad = 0.78) {
@@ -151,10 +158,19 @@ async function refrescarCaches() {
 }
 
 function cambiarVista(nombre, pushHash = true, mantenerFiltro = false) {
-  cerrarModales();
-  if (nombre !== 'lista' && !mantenerFiltro) {
+  ocultarModalesDOM();
+  pushModalEnHistorial = false;
+
+  if (nombre === 'lista' && !mantenerFiltro) {
+    franquiciaFiltroId = null;
+  } else if (nombre !== 'lista' && nombre !== 'ficha' && !mantenerFiltro) {
     franquiciaFiltroId = null;
   }
+
+  if (nombre !== 'ficha') {
+    vistaAnteriorFicha = nombre;
+  }
+
   vistaActual = nombre;
   document.querySelectorAll('.vista').forEach((v) => { v.hidden = true; });
   const destino = document.getElementById(`vista-${nombre}`);
@@ -165,13 +181,11 @@ function cambiarVista(nombre, pushHash = true, mantenerFiltro = false) {
   });
 
   const targetHash = nombre === 'ficha' && medioActualId ? `#ficha-${medioActualId}` : `#${nombre}`;
-  const state = { vista: nombre, medioId: medioActualId, franquiciaFiltroId, modalId: null };
+  const state = { vista: nombre, medioId: medioActualId, franquiciaFiltroId, modal: false };
 
   if (pushHash) {
-    if (window.location.hash !== targetHash || window.history.state?.vista !== nombre) {
-      history.pushState(state, '', targetHash);
-    }
-  } else if (!window.history.state) {
+    history.pushState(state, '', targetHash);
+  } else {
     history.replaceState(state, '', targetHash);
   }
 
@@ -349,17 +363,24 @@ async function registrarHistorial(medioId, texto) {
   });
 }
 
-async function sincronizarProgresoDesdeCapitulos(medioId) {
+async function sincronizarProgresoDesdeCapitulos(medioId, temporadaPreferida = null) {
   const medio = await dbGet('medios', medioId);
   if (!medio) return;
-  const tempActual = Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1;
-  const caps = (await dbGetAll('capitulos_detalle')).filter(
-    (c) => c.medio_id === medioId && (Number.isFinite(Number(c.temporada)) ? Number(c.temporada) : 1) === tempActual
+  const caps = (await dbGetAll('capitulos_detalle')).filter((c) => c.medio_id === medioId);
+
+  const tempObjetivo = temporadaPreferida !== null && Number.isFinite(Number(temporadaPreferida))
+    ? Number(temporadaPreferida)
+    : (Number.isFinite(Number(medio.temporada_actual)) ? Number(medio.temporada_actual) : 1);
+
+  medio.temporada_actual = tempObjetivo;
+
+  const capsTemp = caps.filter(
+    (c) => (Number.isFinite(Number(c.temporada)) ? Number(c.temporada) : 1) === tempObjetivo
   );
-  const vistos = caps.filter((c) => c.visto);
-  const maxEp = vistos.reduce((max, c) => Math.max(max, Number(c.numero) || 0), 0);
-  medio.episodio_actual = maxEp;
+  const vistosTemp = capsTemp.filter((c) => c.visto);
+  medio.episodio_actual = vistosTemp.reduce((max, c) => Math.max(max, Number(c.numero) || 0), 0);
   medio.actualizado_en = Date.now();
+
   await dbPut('medios', medio);
   await refrescarCaches();
 }
@@ -375,7 +396,6 @@ async function abrirFicha(id, pushHash = true) {
   document.getElementById('ficha-franquicia-txt').textContent = `Franquicia / Saga: ${fr ? fr.nombre : 'Independiente'}`;
   document.getElementById('ficha-sinopsis').textContent = m.sinopsis || 'Sin sinopsis.';
   document.getElementById('ficha-estado-select').value = m.estado;
-
   document.getElementById('ficha-poster').innerHTML = renderPoster(m.portada, m.titulo);
 
   const metricas = document.getElementById('ficha-metricas');
@@ -440,14 +460,13 @@ async function renderizarCapitulos(medioId) {
 
   filtrados.forEach((cap) => {
     const temp = Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
-    const numSafe = escapeHtml(cap.numero);
     const item = document.createElement('div');
     item.className = `cap-card ${cap.visto ? 'visto' : ''}`;
     item.innerHTML = `
       <div class="cap-main">
         <input type="checkbox" ${cap.visto ? 'checked' : ''} aria-label="Marcar capítulo">
         <div>
-          <strong>S${escapeHtml(temp)} · #${numSafe} — ${escapeHtml(cap.nombre)}</strong>
+          <strong>S${escapeHtml(temp)} · #${escapeHtml(cap.numero)} — ${escapeHtml(cap.nombre)}</strong>
           ${cap.notas ? `<p>${escapeHtml(cap.notas)}</p>` : ''}
         </div>
       </div>
@@ -457,7 +476,7 @@ async function renderizarCapitulos(medioId) {
       cap.visto = e.target.checked;
       await dbPut('capitulos_detalle', cap);
       await registrarHistorial(medioId, `${cap.visto ? 'Vio' : 'Desmarcó'} S${temp} #${cap.numero}`);
-      await sincronizarProgresoDesdeCapitulos(medioId);
+      await sincronizarProgresoDesdeCapitulos(medioId, temp);
       await abrirFicha(medioId, false);
     });
     item.querySelector('.btn-editar-cap').addEventListener('click', () => abrirModalCapitulo(cap));
@@ -523,7 +542,7 @@ async function abrirModalMedio(medio = null) {
   document.getElementById('f-director').value = medio?.director || '';
 
   actualizarBloquesTipo(document.getElementById('f-tipo').value);
-  abrirModalConHistorial('modal-form');
+  abrirModal('modal-form');
 }
 
 async function generarCapitulosAutomaticos(medio, totalEpisodios) {
@@ -531,15 +550,21 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
   const total = Math.max(0, Number(totalEpisodios) || 0);
   if (!total) return;
 
+  const autoMap = { ...(medio.autogenerado_hasta || {}) };
+  const borradosMap = { ...(medio.eliminados_caps || {}) };
+  const borradosTemp = new Set((borradosMap[temp] || []).map(Number));
+
   const existentes = (await dbGetAll('capitulos_detalle'))
     .filter((c) => c.medio_id === medio.id && Number(c.temporada) === temp);
   const maxExistente = existentes.reduce((max, c) => Math.max(max, Number(c.numero) || 0), 0);
 
-  const tieneRegistroPrevio = Boolean(medio.autogenerado_hasta && Object.prototype.hasOwnProperty.call(medio.autogenerado_hasta, temp));
-  const prevGenerado = tieneRegistroPrevio ? Number(medio.autogenerado_hasta[temp] || 0) : maxExistente;
+  const tieneRegistroPrevio = Object.prototype.hasOwnProperty.call(autoMap, temp);
+  const prevGenerado = tieneRegistroPrevio ? Number(autoMap[temp] || 0) : maxExistente;
   const inicio = Math.max(1, prevGenerado + 1);
+
   if (inicio > total) {
-    medio.autogenerado_hasta = { ...(medio.autogenerado_hasta || {}), [temp]: Math.max(prevGenerado, total) };
+    autoMap[temp] = Math.max(prevGenerado, total);
+    medio.autogenerado_hasta = autoMap;
     await dbPut('medios', medio);
     return;
   }
@@ -550,10 +575,10 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
     if (!ok) return;
   }
 
-  const nums = new Set(existentes.map((c) => Number(c.numero)));
+  const numsExistentes = new Set(existentes.map((c) => Number(c.numero)));
   let creados = 0;
   for (let n = inicio; n <= total; n++) {
-    if (!nums.has(n)) {
+    if (!numsExistentes.has(n) && !borradosTemp.has(n)) {
       await dbPut('capitulos_detalle', {
         id: uid(),
         medio_id: medio.id,
@@ -568,7 +593,8 @@ async function generarCapitulosAutomaticos(medio, totalEpisodios) {
     }
   }
 
-  medio.autogenerado_hasta = { ...(medio.autogenerado_hasta || {}), [temp]: Math.max(prevGenerado, total) };
+  autoMap[temp] = Math.max(prevGenerado, total);
+  medio.autogenerado_hasta = autoMap;
   await dbPut('medios', medio);
 
   if (creados > 0) {
@@ -584,7 +610,7 @@ function abrirModalFranquicia(fr = null) {
   document.getElementById('fr-portada-file').value = '';
   document.getElementById('fr-descripcion').value = fr?.descripcion || '';
   document.getElementById('btn-eliminar-franquicia').hidden = !fr;
-  abrirModalConHistorial('modal-franquicia');
+  abrirModal('modal-franquicia');
 }
 
 function abrirModalCapitulo(cap = null) {
@@ -598,7 +624,7 @@ function abrirModalCapitulo(cap = null) {
   document.getElementById('cap-visto').checked = !!cap?.visto;
   document.getElementById('cap-notas').value = cap?.notas || '';
   document.getElementById('btn-eliminar-cap').hidden = !cap;
-  abrirModalConHistorial('modal-capitulo');
+  abrirModal('modal-capitulo');
 }
 
 function dibujarRuleta() {
@@ -652,13 +678,13 @@ function prepararRuleta() {
 
 function wireEventos() {
   document.querySelectorAll('header nav button, .bottom-nav button').forEach((btn) => {
-    btn.addEventListener('click', () => cambiarVista(btn.dataset.vista));
+    btn.addEventListener('click', () => cambiarVista(btn.dataset.vista, true, false));
   });
 
   window.addEventListener('popstate', (e) => {
-    if (ignorarPopstate) return;
-    if (hayModalAbierto()) {
-      cerrarModales();
+    if (modalAbiertoActual) {
+      ocultarModalesDOM();
+      pushModalEnHistorial = false;
       return;
     }
     const state = e.state;
@@ -679,7 +705,7 @@ function wireEventos() {
 
   document.getElementById('btn-nuevo').addEventListener('click', () => abrirModalMedio());
   document.getElementById('f-tipo').addEventListener('change', (e) => actualizarBloquesTipo(e.target.value));
-  document.getElementById('btn-cerrar-modal').addEventListener('click', () => cerrarModales());
+  document.getElementById('btn-cerrar-modal').addEventListener('click', () => cerrarModalUI());
 
   document.getElementById('f-portada-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -707,6 +733,7 @@ function wireEventos() {
       episodio_actual: Number(document.getElementById('f-ep-act').value) || 0,
       episodios_totales: epTot,
       autogenerado_hasta: anterior?.autogenerado_hasta || {},
+      eliminados_caps: anterior?.eliminados_caps || {},
       tomo_actual: Number(document.getElementById('f-tomo-act').value) || 0,
       capitulo_actual: Number(document.getElementById('f-cap-act').value) || 0,
       capitulos_totales: Number(document.getElementById('f-cap-tot').value) || 0,
@@ -726,7 +753,7 @@ function wireEventos() {
       await generarCapitulosAutomaticos(medio, epTot);
     }
 
-    cerrarModales();
+    cerrarModalUI();
     await refrescarCaches();
     renderInicio();
     renderLista();
@@ -735,7 +762,7 @@ function wireEventos() {
 
   // Franquicias
   document.getElementById('btn-nueva-franquicia').addEventListener('click', () => abrirModalFranquicia());
-  document.getElementById('btn-cerrar-franquicia').addEventListener('click', () => cerrarModales());
+  document.getElementById('btn-cerrar-franquicia').addEventListener('click', () => cerrarModalUI());
   document.getElementById('fr-portada-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (file) document.getElementById('fr-portada').value = await comprimirImagen(file);
@@ -750,7 +777,7 @@ function wireEventos() {
       portada: sanitizeUrl(document.getElementById('fr-portada').value),
       descripcion: document.getElementById('fr-descripcion').value.trim()
     });
-    cerrarModales();
+    cerrarModalUI();
     await refrescarCaches();
     renderFranquicias();
     renderLista();
@@ -766,7 +793,7 @@ function wireEventos() {
     }
     await dbDelete('franquicias', id);
     if (franquiciaFiltroId === id) franquiciaFiltroId = null;
-    cerrarModales();
+    cerrarModalUI();
     await refrescarCaches();
     renderFranquicias();
     renderLista();
@@ -776,7 +803,7 @@ function wireEventos() {
   // Ficha
   document.getElementById('btn-volver-ficha').addEventListener('click', () => {
     if (window.history.length > 1) window.history.back();
-    else cambiarVista('lista', false, true);
+    else cambiarVista(vistaAnteriorFicha || 'inicio', false, true);
   });
   document.getElementById('btn-ficha-editar').addEventListener('click', async () => {
     if (medioActualId) abrirModalMedio(await dbGet('medios', medioActualId));
@@ -789,7 +816,7 @@ function wireEventos() {
     await dbDelete('medios', id);
     medioActualId = null;
     await refrescarCaches();
-    cambiarVista('lista', true, true);
+    cambiarVista('lista', true, false);
   });
   document.getElementById('ficha-estado-select').addEventListener('change', async (e) => {
     if (!medioActualId) return;
@@ -808,16 +835,17 @@ function wireEventos() {
     if (medioActualId) renderizarCapitulos(medioActualId);
   });
   document.getElementById('btn-nuevo-capitulo').addEventListener('click', () => abrirModalCapitulo());
-  document.getElementById('btn-cerrar-cap').addEventListener('click', () => cerrarModales());
+  document.getElementById('btn-cerrar-cap').addEventListener('click', () => cerrarModalUI());
 
   document.getElementById('form-capitulo').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!medioActualId) return;
     const tempRaw = Number(document.getElementById('cap-temp').value);
+    const temp = Number.isFinite(tempRaw) && tempRaw >= 0 ? tempRaw : 1;
     const cap = {
       id: document.getElementById('cap-id').value || uid(),
       medio_id: medioActualId,
-      temporada: Number.isFinite(tempRaw) && tempRaw >= 0 ? tempRaw : 1,
+      temporada: temp,
       numero: Number(document.getElementById('cap-num').value) || 1,
       nombre: document.getElementById('cap-nombre').value.trim(),
       fecha: document.getElementById('cap-fecha').value,
@@ -825,17 +853,28 @@ function wireEventos() {
       notas: document.getElementById('cap-notas').value.trim()
     };
     await dbPut('capitulos_detalle', cap);
-    cerrarModales();
-    await sincronizarProgresoDesdeCapitulos(medioActualId);
+    cerrarModalUI();
+    await sincronizarProgresoDesdeCapitulos(medioActualId, temp);
     await abrirFicha(medioActualId, false);
   });
 
   document.getElementById('btn-eliminar-cap').addEventListener('click', async () => {
     const id = document.getElementById('cap-id').value;
     if (!id || !medioActualId) return;
+    const cap = await dbGet('capitulos_detalle', id);
+    const medio = await dbGet('medios', medioActualId);
+    if (cap && medio) {
+      const temp = Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
+      const elimMap = { ...(medio.eliminados_caps || {}) };
+      const lista = new Set((elimMap[temp] || []).map(Number));
+      lista.add(Number(cap.numero));
+      elimMap[temp] = Array.from(lista);
+      medio.eliminados_caps = elimMap;
+      await dbPut('medios', medio);
+    }
     await dbDelete('capitulos_detalle', id);
-    cerrarModales();
-    await sincronizarProgresoDesdeCapitulos(medioActualId);
+    cerrarModalUI();
+    await sincronizarProgresoDesdeCapitulos(medioActualId, cap?.temporada ?? null);
     await abrirFicha(medioActualId, false);
   });
 
@@ -941,9 +980,9 @@ function wireEventos() {
   // Ruleta
   document.getElementById('btn-ruleta').addEventListener('click', () => {
     prepararRuleta();
-    abrirModalConHistorial('modal-ruleta');
+    abrirModal('modal-ruleta');
   });
-  document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => cerrarModales());
+  document.getElementById('btn-cerrar-ruleta').addEventListener('click', () => cerrarModalUI());
   ['ruleta-estado', 'ruleta-tipo'].forEach((id) => document.getElementById(id).addEventListener('change', prepararRuleta));
   document.getElementById('btn-girar-ruleta').addEventListener('click', () => {
     if (!ruletaCandidatos.length) return;
@@ -967,7 +1006,8 @@ function wireEventos() {
         const btnAbrir = document.getElementById('btn-ruleta-abrir');
         btnAbrir.hidden = false;
         btnAbrir.onclick = () => {
-          cerrarModales();
+          ocultarModalesDOM();
+          pushModalEnHistorial = false;
           abrirFicha(ganador.id);
         };
       }
