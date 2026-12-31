@@ -606,17 +606,23 @@ async function renderizarCapitulos(medioId, medioObj = null) {
     const temp = Number.isFinite(Number(cap.temporada)) ? Number(cap.temporada) : 1;
     const imgSafe = sanitizeUrl(cap.imagen || '');
     const item = document.createElement('div');
-    item.className = `cap-card ${cap.visto ? 'visto' : ''}`;
+    item.className = `cap-card ${cap.visto ? 'visto' : 'no-visto'}`;
     item.innerHTML = `
       <div class="cap-main">
-        <input type="checkbox" ${cap.visto ? 'checked' : ''} aria-label="Marcar capítulo">
+        <input type="checkbox" class="cap-check" ${cap.visto ? 'checked' : ''} aria-label="Marcar capítulo">
         ${imgSafe ? `<img class="cap-thumb" src="${escapeHtml(imgSafe)}" alt="${escapeHtml(cap.nombre)}" loading="lazy">` : ''}
-        <div>
-          <strong>S${escapeHtml(temp)} · #${escapeHtml(cap.numero)} — ${escapeHtml(cap.nombre)}</strong>
-          ${cap.notas ? `<p>${escapeHtml(cap.notas)}</p>` : ''}
+        <div class="cap-info">
+          <div class="cap-meta">
+            <span class="cap-codigo">T${escapeHtml(temp)} · Ep. ${escapeHtml(cap.numero)}</span>
+            <span class="cap-estado ${cap.visto ? 'es-visto' : 'es-pendiente'}">${cap.visto ? 'Visto' : 'No visto'}</span>
+          </div>
+          <strong class="cap-titulo">${escapeHtml(cap.nombre)}</strong>
+          ${cap.notas ? `<p class="cap-desc">${escapeHtml(cap.notas)}</p>` : ''}
         </div>
       </div>
-      <button type="button" class="btn-sec btn-editar-cap">Editar</button>
+      <div class="cap-acciones">
+        <button type="button" class="btn-sec btn-editar-cap">Editar</button>
+      </div>
     `;
     item.querySelector('input[type="checkbox"]').addEventListener('change', async (e) => {
       cap.visto = e.target.checked;
